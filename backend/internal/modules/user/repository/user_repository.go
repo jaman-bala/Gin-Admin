@@ -305,8 +305,8 @@ func (r *userRepository) FindByEmail(ctx context.Context, email string) (*userdo
 
 // findLiveBy loads the live account whose column equals value. column is
 // always a constant from the callers above, never client input. An empty
-// value matches nothing on purpose: '' means "not set", and many accounts
-// share it.
+// value matches nothing on purpose: the empty string means "not set", and
+// many accounts share it.
 func (r *userRepository) findLiveBy(ctx context.Context, column, value string) (*userdomain.User, error) {
 	if value == "" {
 		return nil, userdomain.ErrUserNotFound
