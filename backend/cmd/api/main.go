@@ -123,5 +123,5 @@ func prepareDatabase(db *sqlx.DB, cfg *config.Config) error {
 	if err := postgres.Migrate(ctx, db, "migrations"); err != nil {
 		return err
 	}
-	return userrepository.SeedSuperuser(ctx, db, cfg.Admin.Phone, cfg.Admin.Password)
+	return userrepository.SeedSuperuser(ctx, db, cfg.Admin.Email, cfg.Admin.Phone, cfg.Admin.Password)
 }

@@ -111,6 +111,7 @@ if err != nil {
 | `ROUTE_NOT_FOUND` | 404 | `platform/apperr` (also `/metrics` when disabled) |
 | `METHOD_NOT_ALLOWED` | 405 | `platform/apperr` |
 | `USER_PHONE_TAKEN` | 409 | `modules/user/domain` |
+| `USER_EMAIL_TAKEN` | 409 | `modules/user/domain` |
 | `LAST_SUPERUSER` | 409 | `modules/user/domain` |
 | `STALE_WRITE` | 409 | `platform/apperr` (optimistic lock lost) |
 | `REQUEST_TOO_LARGE` | 413 | `platform/apperr` |
@@ -131,7 +132,7 @@ if !httpx.BindJSON(c, &req) {
   validator, plus the custom `strong_password`).
 - A failed rule -> `400 VALIDATION_FAILED`, one detail per field. `field` is the
   JSON name (`first_name`, not `FirstName`), `code` is the validator tag
-  (`required`, `e164`, `oneof`, `strong_password`, `min`, `max`, `email`, `uuid`;
+  (`required`, `required_without`, `e164`, `oneof`, `strong_password`, `min`, `max`, `email`, `uuid`;
   anything else gets the message `failed validation: <tag>`).
 - Wrong JSON type (`"age": "old"`) -> `400 VALIDATION_FAILED`, detail code `type`,
   message `wrong type, expected number`.
@@ -140,6 +141,25 @@ if !httpx.BindJSON(c, &req) {
   `Content-Length` says so, otherwise when the read hits the cap).
 - Unknown fields are accepted and ignored (forward compatibility).
 - Raw library error texts are never echoed.
+
+## Login identifiers: email and phone
+
+A user has an email, a phone, or both; never neither.
+
+- `POST /api/v1/auth/login` takes `{"login": "...", "password": "..."}`. `login`
+  containing `@` is an email (case-insensitive, surrounding spaces ignored; a
+  bare address only, `Bob <b@x.y>` is rejected), anything else a phone (spaces,
+  dashes and a missing `+` are tolerated, the result must be E.164). Anything
+  else is `400 VALIDATION_FAILED` with field `login`, code `invalid`. The old
+  `phone` field is gone: a body with only `phone` is a `400` (`login` required).
+- Emails are stored lower-cased, phones in E.164 with `+`; both are unique among
+  live (not deleted) users: `409 USER_EMAIL_TAKEN` / `409 USER_PHONE_TAKEN`.
+- Create (`POST /users`): at least one of `email` and `phone`. With neither,
+  both fields get a detail (code `required_without`).
+- Update (`PATCH /users/:id`, `PATCH /users/me`): an omitted or `null` field
+  keeps its value, `""` **clears** it, any other value must be valid (detail
+  code `email` or `e164`). Clearing the last one left is a `400` with a
+  `required` detail for both `email` and `phone`.
 
 ## Lists
 
@@ -171,7 +191,7 @@ Current lists:
 
 | Endpoint | Sort fields (default) | Filters |
 |---|---|---|
-| `GET /api/v1/users` | `created_at`, `last_name`, `first_name`, `phone` (`-created_at`) | `search`, `is_active` |
+| `GET /api/v1/users` | `created_at`, `last_name`, `first_name`, `phone`, `email` (`-created_at`) | `search` (name, phone, email), `is_active` |
 | `GET /api/v1/audit` | `created_at` (`-created_at`) | `entity_id` |
 
 In audit entries `user_id` and `entity_id` are `null` when there is none
@@ -182,7 +202,7 @@ In audit entries `user_id` and `entity_id` are `null` when there is none
 - `200` with the resource for reads and updates (`PATCH`).
 - `201` with the created resource on create.
 - `204 No Content`, empty body, on delete and on logout.
-- `409` for duplicates (`USER_PHONE_TAKEN`), business-rule conflicts
+- `409` for duplicates (`USER_EMAIL_TAKEN`, `USER_PHONE_TAKEN`), business-rule conflicts
   (`LAST_SUPERUSER`) and lost optimistic-lock races (`STALE_WRITE`: reload and retry).
 - Deleting something that does not exist (or is already deleted) is `404`, not `204`.
 

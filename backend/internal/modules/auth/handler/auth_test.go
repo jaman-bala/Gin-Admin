@@ -8,11 +8,13 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	authdomain "github.com/jaman-bala/Gin-Admin/backend/internal/modules/auth/domain"
 	authusecase "github.com/jaman-bala/Gin-Admin/backend/internal/modules/auth/usecase"
 	userdomain "github.com/jaman-bala/Gin-Admin/backend/internal/modules/user/domain"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/apperr"
 	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/httpx"
 	appValidator "github.com/jaman-bala/Gin-Admin/backend/internal/platform/validator"
 
@@ -107,13 +109,15 @@ func TestLogin_RejectsInvalidBodyBeforeCallingUseCase(t *testing.T) {
 		wantFields map[string]string // JSON field -> detail code
 	}{
 		{"empty body", ``, "INVALID_JSON", nil},
-		{"malformed json", `{"phone": `, "INVALID_JSON", nil},
-		{"empty object", `{}`, "VALIDATION_FAILED", map[string]string{"phone": "required", "password": "required"}},
-		{"missing password", `{"phone":"+996500500500"}`, "VALIDATION_FAILED", map[string]string{"password": "required"}},
-		{"missing phone", `{"password":"Password123"}`, "VALIDATION_FAILED", map[string]string{"phone": "required"}},
-		{"phone not e164", `{"phone":"not-a-phone","password":"Password123"}`, "VALIDATION_FAILED", map[string]string{"phone": "e164"}},
-		{"phone too short", `{"phone":"+99650","password":"Password123"}`, "VALIDATION_FAILED", map[string]string{"phone": "e164"}},
-		{"wrong field types", `{"phone":123,"password":true}`, "VALIDATION_FAILED", map[string]string{"phone": "type"}},
+		{"malformed json", `{"login": `, "INVALID_JSON", nil},
+		{"empty object", `{}`, "VALIDATION_FAILED", map[string]string{"login": "required", "password": "required"}},
+		{"missing password", `{"login":"+996500500500"}`, "VALIDATION_FAILED", map[string]string{"password": "required"}},
+		{"missing login", `{"password":"Password123"}`, "VALIDATION_FAILED", map[string]string{"login": "required"}},
+		// The pre-email body: "phone" is now an unknown field (ignored), so
+		// the request lacks "login".
+		{"old phone body", `{"phone":"+996500500500","password":"Password123"}`, "VALIDATION_FAILED", map[string]string{"login": "required"}},
+		{"login too long", `{"login":"` + strings.Repeat("a", 250) + `@x.yz","password":"Password123"}`, "VALIDATION_FAILED", map[string]string{"login": "max"}},
+		{"wrong field types", `{"login":123,"password":true}`, "VALIDATION_FAILED", map[string]string{"login": "type"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -143,32 +147,33 @@ func TestLogin_RejectsInvalidBodyBeforeCallingUseCase(t *testing.T) {
 	}
 }
 
-// validator/v10 >= 10.30 treats the leading "+" in `e164` as optional (it was
-// required in 10.26). That is safe only because every use case runs
-// phone.Normalize after binding, so the stored value always has the "+".
-// This test pins the contract: the handler forwards the phone untouched and
-// normalization stays the use case's job.
-func TestLogin_PhoneWithoutPlusPassesValidationAndIsNormalizedByUseCase(t *testing.T) {
-	var got string
-	stub := &stubAuth{login: func(req authusecase.LoginRequestDTO) (*authusecase.LoginResponseDTO, error) {
-		got = req.Phone
-		return &authusecase.LoginResponseDTO{}, nil
-	}}
-	w := post(newRouter(NewAuthHandler(stub)), "/login", `{"phone":"996500500500","password":"Password123"}`, nil)
+// The handler forwards the login untouched: telling email from phone,
+// checking the syntax and normalizing are the use case's job
+// (domain.ParseLogin), so one rule set serves every caller.
+func TestLogin_LoginIsForwardedRaw(t *testing.T) {
+	for _, raw := range []string{"996 500-500 500", " Admin@Example.com ", "not-an-identifier"} {
+		var got string
+		stub := &stubAuth{login: func(req authusecase.LoginRequestDTO) (*authusecase.LoginResponseDTO, error) {
+			got = req.Login
+			return &authusecase.LoginResponseDTO{}, nil
+		}}
+		body, _ := json.Marshal(map[string]string{"login": raw, "password": "Password123"})
+		w := post(newRouter(NewAuthHandler(stub)), "/login", string(body), nil)
 
-	if w.Code != http.StatusOK || got != "996500500500" {
-		t.Fatalf("status = %d phone = %q; want 200 and the raw phone forwarded", w.Code, got)
+		if w.Code != http.StatusOK || got != raw {
+			t.Fatalf("status = %d login = %q; want 200 and %q forwarded", w.Code, got, raw)
+		}
 	}
 }
 
 // --- Login: error mapping ------------------------------------------------
 
 func TestLogin_MapsUseCaseResults(t *testing.T) {
-	const body = `{"phone":"+996500500500","password":"Password123"}`
+	const body = `{"login":"+996500500500","password":"Password123"}`
 
 	t.Run("success", func(t *testing.T) {
 		stub := &stubAuth{login: func(req authusecase.LoginRequestDTO) (*authusecase.LoginResponseDTO, error) {
-			if req.Phone != "+996500500500" || req.Password != "Password123" {
+			if req.Login != "+996500500500" || req.Password != "Password123" {
 				t.Errorf("use case got %+v", req)
 			}
 			return &authusecase.LoginResponseDTO{AccessToken: "a", RefreshToken: "r"}, nil
@@ -197,6 +202,7 @@ func TestLogin_MapsUseCaseResults(t *testing.T) {
 		{"wrong credentials", authdomain.ErrInvalidCredentials, http.StatusUnauthorized, "INVALID_CREDENTIALS"},
 		{"blocked", userdomain.ErrAccountBlocked, http.StatusForbidden, "ACCOUNT_BLOCKED"},
 		{"throttled account", authdomain.ErrTooManyAttempts, http.StatusTooManyRequests, "TOO_MANY_ATTEMPTS"},
+		{"malformed login", apperr.Validation(apperr.FieldError{Field: "login", Code: "invalid", Message: "x"}), http.StatusBadRequest, "VALIDATION_FAILED"},
 		{"wrapped sentinel is still mapped", fmt.Errorf("login: %w", authdomain.ErrInvalidCredentials), http.StatusUnauthorized, "INVALID_CREDENTIALS"},
 		{"unexpected error", errors.New("pq: connection reset"), http.StatusInternalServerError, "INTERNAL_ERROR"},
 	}

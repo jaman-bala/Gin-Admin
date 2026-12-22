@@ -12,13 +12,15 @@ import (
 )
 
 // LoginRequestDTO represents a login request.
-// Password intentionally only requires non-empty, not strong_password: this
-// is a credential check against an existing hash, not a password-creation
-// endpoint, and a strength rule here would lock out any account whose
-// password predates the rule (e.g. the bootstrap admin).
+// Login is an email address or a phone number; its syntax is checked by the
+// use case (domain.ParseLogin), which also tells the two apart, so the tag
+// only bounds the length. Password intentionally only requires non-empty,
+// not strong_password: this is a credential check against an existing hash,
+// not a password-creation endpoint, and a strength rule here would lock out
+// any account whose password predates the rule (e.g. the bootstrap admin).
 type LoginRequestDTO struct {
-	Phone    string `json:"phone"     validate:"required,e164"  example:"+996500500500"`
-	Password string `json:"password"  validate:"required"       example:"Password123"`
+	Login    string `json:"login"     validate:"required,max=254" example:"admin@example.com"`
+	Password string `json:"password"  validate:"required"         example:"Password123"`
 } // @name LoginRequest
 
 // LoginResponseDTO represents a login response containing tokens.
@@ -46,6 +48,7 @@ type AuthUserDTO struct {
 	FirstName  string      `json:"first_name"`
 	LastName   string      `json:"last_name"`
 	MiddleName string      `json:"middle_name"`
+	Email      string      `json:"email"`
 	Phone      string      `json:"phone"`
 	Role       domain.Role `json:"role"`
 	Photo      string      `json:"photo"`
@@ -64,6 +67,7 @@ func AuthUserFromDomain(u *domain.User, photoURL string) AuthUserDTO {
 		FirstName:  u.FirstName,
 		LastName:   u.LastName,
 		MiddleName: u.MiddleName,
+		Email:      u.Email,
 		Phone:      u.Phone,
 		Role:       u.Role,
 		Photo:      photoURL,

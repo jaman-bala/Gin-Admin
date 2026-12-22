@@ -111,6 +111,28 @@ func MapSlice[S, D any](src []S, fn func(*S) D) []D {
 
 // IsUniqueViolation reports whether err is a PostgreSQL unique-constraint error.
 func IsUniqueViolation(err error) bool {
+	_, ok := UniqueViolationConstraint(err)
+	return ok
+}
+
+// UniqueViolationConstraint reports whether err is a unique-constraint error
+// and, if so, which constraint or unique index was violated. A table with
+// several unique indexes needs the name to tell the client which value is
+// taken.
+func UniqueViolationConstraint(err error) (constraint string, ok bool) {
+	return violatedConstraint(err, "23505")
+}
+
+// CheckViolationConstraint reports whether err is a CHECK-constraint error
+// and, if so, the name of the violated constraint.
+func CheckViolationConstraint(err error) (constraint string, ok bool) {
+	return violatedConstraint(err, "23514")
+}
+
+func violatedConstraint(err error, code pq.ErrorCode) (string, bool) {
 	var pqErr *pq.Error
-	return stdErrors.As(err, &pqErr) && pqErr.Code == "23505"
+	if stdErrors.As(err, &pqErr) && pqErr.Code == code {
+		return pqErr.Constraint, true
+	}
+	return "", false
 }

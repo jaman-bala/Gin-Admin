@@ -6,8 +6,8 @@ import "github.com/jaman-bala/Gin-Admin/backend/internal/platform/apperr"
 
 // Errors returned by the auth use cases. Codes are part of the API contract.
 var (
-	// ErrInvalidCredentials is deliberately the same for an unknown phone and
-	// a wrong password, so login does not reveal which accounts exist.
+	// ErrInvalidCredentials is deliberately the same for an unknown email or
+	// phone and a wrong password, so login does not reveal which accounts exist.
 	ErrInvalidCredentials = apperr.New(apperr.KindUnauthorized, "INVALID_CREDENTIALS", "invalid credentials")
 	ErrInvalidToken       = apperr.New(apperr.KindUnauthorized, "INVALID_TOKEN", "invalid token")
 	ErrTooManyAttempts    = apperr.New(apperr.KindTooManyRequests, "TOO_MANY_ATTEMPTS", "too many failed login attempts for this account, try again later")

@@ -39,8 +39,9 @@ Key variables:
 | `SEAWEEDFS_ACCESS_KEY`, `SEAWEEDFS_SECRET_KEY` | S3 credentials (also used by the SeaweedFS container) |
 | `SECRET_KEY` | JWT signing secret (min 32 chars) |
 | `JWT_EXPIRY_MINUTES` | Access token lifetime (default 15) |
-| `ADMIN_DEFAULT_PHONE` | Phone of the seeded superuser (no built-in default; empty = no seeding) |
-| `ADMIN_DEFAULT_PASSWORD` | Password of the seeded superuser (empty = no seeding) |
+| `ADMIN_DEFAULT_EMAIL` | Email of the seeded superuser (no built-in default) |
+| `ADMIN_DEFAULT_PHONE` | Phone of the seeded superuser (no built-in default) |
+| `ADMIN_DEFAULT_PASSWORD` | Password of the seeded superuser. Seeding needs it plus at least one of email/phone; otherwise it is skipped |
 
 > `SEAWEEDFS_HOST` and `SEAWEEDFS_PUBLIC_HOST` serve different purposes: the backend uses `SEAWEEDFS_HOST` to connect to SeaweedFS internally (e.g., `seaweedfs` in Docker), while presigned URLs returned to clients use `SEAWEEDFS_PUBLIC_HOST` (e.g., `localhost:8333`).
 
@@ -147,7 +148,7 @@ Errors, validation, list parameters and status codes follow
 
 | Method | Path | Auth | Success | Description |
 |---|---|---|---|---|
-| POST | `/api/v1/auth/login` | — | 200 | Login, returns token pair |
+| POST | `/api/v1/auth/login` | — | 200 | Login by email or phone (`login` + `password`), returns token pair |
 | POST | `/api/v1/auth/logout` | Bearer | 204 | Blacklist tokens |
 | POST | `/api/v1/auth/refresh` | — | 200 | Rotate the token pair |
 | GET | `/api/v1/users/me` | Bearer | 200 | Own profile |
@@ -185,9 +186,12 @@ Token auth accepts `Authorization: Bearer <token>` only (no cookies, so no CSRF 
 
 ## Database schema
 
-One init migration (`migrations/00001_init.sql`); add new ones with `make migrate-create`.
+Migrations live in `migrations/` (`00001_init.sql`, `00002_users_email.sql`); add new ones
+with `make migrate-create`.
 
-- `users` — UUIDv7 PK, phone (unique among live rows), bcrypt password, role, photo URL,
-  soft-delete via `deleted_at`, `version` for optimistic locking
+- `users` — UUIDv7 PK, email and phone (login identifiers: `''` = not set, at least one
+  required by `ck_users_contact_present`, each unique among live rows that have it, email
+  stored lower-cased), bcrypt password, role, photo URL, soft-delete via `deleted_at`,
+  `version` for optimistic locking
 - `audit_logs` — serial PK, nullable `user_id` FK (NULL = anonymous request, `ON DELETE SET NULL`),
   action/entity/entity_id, client_ip, user_agent, status

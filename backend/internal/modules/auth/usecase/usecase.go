@@ -9,7 +9,6 @@ import (
 	userdomain "github.com/jaman-bala/Gin-Admin/backend/internal/modules/user/domain"
 	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/apperr"
 	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/hash"
-	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/phone"
 	"log/slog"
 	"time"
 
@@ -43,7 +42,7 @@ const (
 	// regardless of how many IPs they come from: the defense against a
 	// distributed guess that the per-IP limiter cannot see.
 	//
-	// Trade-off: anyone who knows a phone number can keep that account's
+	// Trade-off: anyone who knows an account's email or phone can keep its
 	// login locked by failing on purpose. Kept high enough (10) that an
 	// honest typo streak never trips it, short enough (15 min) to bound the
 	// damage.
@@ -81,13 +80,32 @@ func NewUseCase(
 // Login enforces a per-account failure budget around the credential check.
 // The slot is reserved before the password is looked at (so concurrent guesses
 // cannot overshoot the limit) and given back only on success, which means
-// failures accumulate and a success never erases them. The budget applies to
-// every phone number, existing or not, so a 429 reveals nothing about which
-// accounts exist.
+// failures accumulate and a success never erases them. Identifiers that match
+// no account get a budget too, so a 429 reveals nothing about which accounts
+// exist.
 func (uc *usecase) Login(ctx context.Context, req LoginRequestDTO) (*LoginResponseDTO, error) {
-	req.Phone = phone.Normalize(req.Phone)
+	// A malformed login is a 400 on the field; it depends only on the input's
+	// syntax, so it reveals nothing about accounts and spends no budget.
+	kind, value, err := userdomain.ParseLogin(req.Login)
+	if err != nil {
+		return nil, err
+	}
 
-	key := "rate_limit:login:phone:" + req.Phone
+	// The lookup runs before the limit check because the budget is keyed by
+	// the account (see loginLimitKey). The cost is one indexed read per
+	// attempt, including throttled ones.
+	// Not found is not returned yet: an unknown account must go through the
+	// same budget and the same bcrypt cost as a known one.
+	u, err := uc.findByLogin(ctx, kind, value)
+	switch {
+	case stdErrors.Is(err, userdomain.ErrUserNotFound):
+		u = nil
+	case err != nil:
+		// Infrastructure failure must surface as 500, not "wrong password".
+		return nil, fmt.Errorf("login: find user: %w", err)
+	}
+
+	key := loginLimitKey(u, kind, value)
 	reserved := false
 	if uc.limiter != nil {
 		n, err := uc.limiter.Increment(ctx, key, accountWindow)
@@ -102,7 +120,7 @@ func (uc *usecase) Login(ctx context.Context, req LoginRequestDTO) (*LoginRespon
 		}
 	}
 
-	resp, err := uc.authenticate(ctx, req)
+	resp, err := uc.authenticate(ctx, u, req.Password)
 	if err == nil && reserved {
 		if relErr := uc.limiter.Release(ctx, key); relErr != nil {
 			slog.Warn("account login limiter release failed", "error", relErr)
@@ -111,20 +129,45 @@ func (uc *usecase) Login(ctx context.Context, req LoginRequestDTO) (*LoginRespon
 	return resp, err
 }
 
-func (uc *usecase) authenticate(ctx context.Context, req LoginRequestDTO) (*LoginResponseDTO, error) {
-	u, err := uc.userRepo.FindByPhone(ctx, req.Phone)
-	if err != nil {
-		if stdErrors.Is(err, userdomain.ErrUserNotFound) {
-			_ = hash.CheckPassword(dummyHash, req.Password)
-			return nil, authdomain.ErrInvalidCredentials
-		}
-		// Infrastructure failure must surface as 500, not "wrong password".
-		return nil, fmt.Errorf("login: find user: %w", err)
+// loginLimitKey names the failure budget of one login attempt.
+//
+// A known account is keyed by its id, not by the identifier typed: keyed by
+// identifier, an account with both an email and a phone would have two
+// independent budgets and an attacker could alternate between them to double
+// the guesses. Identifiers that match no account still get their own budget
+// (by kind and normalized value), so unknown and known accounts are throttled
+// alike.
+//
+// Accepted trade-off: someone who already holds both an email and a phone can
+// learn whether they belong to the same account by spending the budget of one
+// and watching the other turn 429.
+func loginLimitKey(u *userdomain.User, kind userdomain.LoginKind, value string) string {
+	if u != nil {
+		return "rate_limit:login:account:" + u.ID.String()
+	}
+	return "rate_limit:login:unknown:" + string(kind) + ":" + value
+}
+
+func (uc *usecase) findByLogin(ctx context.Context, kind userdomain.LoginKind, value string) (*userdomain.User, error) {
+	if kind == userdomain.LoginEmail {
+		return uc.userRepo.FindByEmail(ctx, value)
+	}
+	return uc.userRepo.FindByPhone(ctx, value)
+}
+
+// authenticate checks the password of u (nil = no such account) and issues
+// the token pair.
+func (uc *usecase) authenticate(ctx context.Context, u *userdomain.User, password string) (*LoginResponseDTO, error) {
+	if u == nil {
+		// Same bcrypt cost as a real check, so response time does not tell
+		// unknown accounts apart.
+		_ = hash.CheckPassword(dummyHash, password)
+		return nil, authdomain.ErrInvalidCredentials
 	}
 	if !u.IsActive {
 		return nil, userdomain.ErrAccountBlocked
 	}
-	if err := u.CheckPassword(req.Password); err != nil {
+	if err := u.CheckPassword(password); err != nil {
 		return nil, authdomain.ErrInvalidCredentials
 	}
 

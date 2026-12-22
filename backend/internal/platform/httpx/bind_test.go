@@ -136,3 +136,38 @@ func TestBindJSON_ReportsEveryFailedField(t *testing.T) {
 		}
 	}
 }
+
+// Pins a go-playground/validator behaviour the user update DTOs depend on:
+// on a pointer field `omitempty` only skips nil. A non-nil pointer to ""
+// is still checked by the following rules and rejected, so "" cannot mean
+// "clear this field" through tags; such fields are validated in the use case.
+func TestValidator_OmitemptyChecksPointerToEmpty(t *testing.T) {
+	type dto struct {
+		Phone *string `json:"phone" validate:"omitempty,e164"`
+		Email *string `json:"email" validate:"omitempty,email"`
+	}
+	tests := []struct {
+		body   string
+		wantOK bool
+	}{
+		{`{}`, true},
+		{`{"phone":null,"email":null}`, true},
+		{`{"phone":"+996500500500","email":"a@b.cd"}`, true},
+		{`{"phone":""}`, false},
+		{`{"email":""}`, false},
+	}
+	for _, tc := range tests {
+		r := gin.New()
+		ok := false
+		r.POST("/x", func(c *gin.Context) {
+			var dst dto
+			ok = BindJSON(c, &dst)
+		})
+		req := httptest.NewRequest(http.MethodPost, "/x", strings.NewReader(tc.body))
+		req.Header.Set("Content-Type", "application/json")
+		r.ServeHTTP(httptest.NewRecorder(), req)
+		if ok != tc.wantOK {
+			t.Errorf("%s: bind ok = %v, want %v", tc.body, ok, tc.wantOK)
+		}
+	}
+}

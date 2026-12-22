@@ -5,37 +5,42 @@ import (
 	"fmt"
 	"log/slog"
 
+	userdomain "github.com/jaman-bala/Gin-Admin/backend/internal/modules/user/domain"
 	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/hash"
 	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/phone"
 
 	"github.com/jmoiron/sqlx"
 )
 
-// SeedSuperuser creates the initial superuser if no live account with that
-// phone exists. It is a no-op (with a warning) when phone or password is
-// empty: there is deliberately no built-in default phone, since a public
-// default is a known login target.
-func SeedSuperuser(ctx context.Context, db *sqlx.DB, adminPhone, password string) error {
-	if adminPhone == "" || password == "" {
-		slog.Warn("ADMIN_DEFAULT_PHONE or ADMIN_DEFAULT_PASSWORD not set — skipping superuser seeding")
+// SeedSuperuser creates the initial superuser unless a live account already
+// uses its email or phone. It needs the password and at least one of email
+// and phone; otherwise it is a no-op with a warning. There are deliberately no
+// built-in defaults, since a public default login is a known target.
+func SeedSuperuser(ctx context.Context, db *sqlx.DB, adminEmail, adminPhone, password string) error {
+	// Store both identifiers in the form the login path normalizes to,
+	// otherwise the seeded account could never log in.
+	adminEmail = userdomain.NormalizeEmail(adminEmail)
+	adminPhone = phone.Normalize(adminPhone)
+
+	if password == "" || (adminEmail == "" && adminPhone == "") {
+		slog.Warn("ADMIN_DEFAULT_PASSWORD and at least one of ADMIN_DEFAULT_EMAIL / ADMIN_DEFAULT_PHONE must be set — skipping superuser seeding")
 		return nil
 	}
-
-	// Store the phone in the same form the login path normalizes to,
-	// otherwise the seeded account could never log in.
-	adminPhone = phone.Normalize(adminPhone)
 
 	hashedPassword, err := hash.HashPassword(password)
 	if err != nil {
 		return fmt.Errorf("failed to hash superuser password: %w", err)
 	}
 
+	// No conflict target: a clash on either unique index (live email or live
+	// phone) means the account, or someone holding one of its identifiers,
+	// already exists, and seeding must leave it alone.
 	const query = `
-		INSERT INTO users (phone, password, role, is_active)
-		VALUES ($1, $2, $3, $4)
-		ON CONFLICT (phone) WHERE deleted_at IS NULL DO NOTHING
+		INSERT INTO users (email, phone, password, role, is_active)
+		VALUES ($1, $2, $3, $4, $5)
+		ON CONFLICT DO NOTHING
 	`
-	result, err := db.ExecContext(ctx, query, adminPhone, hashedPassword, "superuser", true)
+	result, err := db.ExecContext(ctx, query, adminEmail, adminPhone, hashedPassword, "superuser", true)
 	if err != nil {
 		return fmt.Errorf("failed to seed superuser: %w", err)
 	}
@@ -45,9 +50,9 @@ func SeedSuperuser(ctx context.Context, db *sqlx.DB, adminPhone, password string
 		return fmt.Errorf("failed to read seeded rows: %w", err)
 	}
 	if rows > 0 {
-		slog.Info("Superuser created", "phone", adminPhone)
+		slog.Info("Superuser created", "email", adminEmail, "phone", adminPhone)
 	} else {
-		slog.Info("Superuser already exists, skipping", "phone", adminPhone)
+		slog.Info("Superuser not created: a live account already uses this email or phone", "email", adminEmail, "phone", adminPhone)
 	}
 	return nil
 }

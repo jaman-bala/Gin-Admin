@@ -64,6 +64,10 @@ func validationMessage(fe validator.FieldError) string {
 	switch fe.Tag() {
 	case "required":
 		return "is required"
+	case "required_without":
+		// The param is a Go field name, not the JSON one, so it is not
+		// echoed; the detail for the other field says the same.
+		return "is required when the alternative field is empty"
 	case "e164":
 		return "must be a phone number in E.164 format, e.g. +996500500500"
 	case "oneof":

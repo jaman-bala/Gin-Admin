@@ -60,8 +60,9 @@ type RedisConfig struct {
 }
 
 // AdminConfig holds the optional credentials of the superuser seeded after
-// migrations. Both empty means no seeding.
+// migrations. Seeding needs the password and at least one of Email/Phone.
 type AdminConfig struct {
+	Email    string
 	Phone    string
 	Password string
 }
@@ -134,6 +135,7 @@ func LoadConfig() (*Config, error) {
 			SSL:        getEnvAsBool("SEAWEEDFS_SSL", false),
 		},
 		Admin: AdminConfig{
+			Email:    getEnv("ADMIN_DEFAULT_EMAIL", ""),
 			Phone:    getEnv("ADMIN_DEFAULT_PHONE", ""),
 			Password: readSecret("ADMIN_DEFAULT_PASSWORD", ""),
 		},

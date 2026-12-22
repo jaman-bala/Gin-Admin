@@ -17,12 +17,12 @@ import (
 )
 
 const (
-	// The "v2" segment versions the cached JSON shape: the list response
-	// moved from {users, total int} to {items, total int64}. A new prefix
-	// guarantees entries written by the old code are never decoded into the
-	// new struct (they would come back with empty items). Bump it again on the
-	// next shape change.
-	userListCacheKeyPrefix = "cache:v2:users:list"
+	// The "v3" segment versions the cached JSON shape: v2 moved the list
+	// from {users, total int} to {items, total int64}, v3 added items[].email.
+	// A new prefix guarantees entries written by the old code are never
+	// decoded into the new struct (they would come back with missing fields).
+	// Bump it again on the next shape change.
+	userListCacheKeyPrefix = "cache:v3:users:list"
 	userListVersionKey     = "cache:users:list:version"
 	// userListCacheTTL is a backstop, not the primary invalidation path:
 	// every mutation bumps userListVersionKey, which changes the cache key
@@ -209,7 +209,21 @@ func (uc *usecase) Create(ctx context.Context, actor Actor, req UserRequestDTO, 
 	if err := authorizeAssign(actor, userdomain.Role(req.Role)); err != nil {
 		return nil, err
 	}
+	// Normalize before anything compares or stores the identifiers: the
+	// unique indexes and the login lookup work on the normalized form.
+	req.Email = userdomain.NormalizeEmail(req.Email)
 	req.Phone = phone.Normalize(req.Phone)
+	// The DTO tags only require that one of them is present. Syntax is
+	// checked here, after normalization, with the same domain rules as
+	// update and login: one rule everywhere means every stored identifier
+	// can be used to log in, and "996 500 111 222" is accepted on create
+	// just as it is on login.
+	if req.Email == "" && req.Phone == "" {
+		return nil, userdomain.ContactRequiredError()
+	}
+	if err := validateContacts(req.Email, req.Phone); err != nil {
+		return nil, err
+	}
 	hashedPassword, err := hash.HashPassword(req.Password)
 	if err != nil {
 		return nil, fmt.Errorf("error hashing password: %w", err)
@@ -220,6 +234,7 @@ func (uc *usecase) Create(ctx context.Context, actor Actor, req UserRequestDTO, 
 		FirstName:  req.FirstName,
 		LastName:   req.LastName,
 		MiddleName: req.MiddleName,
+		Email:      req.Email,
 		Phone:      req.Phone,
 		Telegram:   req.Telegram,
 		Password:   hashedPassword,
@@ -237,8 +252,9 @@ func (uc *usecase) Create(ctx context.Context, actor Actor, req UserRequestDTO, 
 		u.Photo = filePath
 	}
 
-	// Unique phone constraint is enforced by the DB; the repo maps the
-	// violation to ErrPhoneAlreadyExists, which propagates here unwrapped.
+	// Unique email/phone constraints are enforced by the DB; the repo maps
+	// the violations to ErrEmailAlreadyExists / ErrPhoneAlreadyExists, which
+	// propagate here unwrapped.
 	if err := uc.repo.Create(ctx, u); err != nil {
 		return nil, err
 	}
@@ -291,9 +307,9 @@ func (uc *usecase) PatchSelf(ctx context.Context, id uuid.UUID, req UserSelfUpda
 		return nil, apperr.ErrInvalidID
 	}
 
-	if req.Phone != nil {
-		normalized := phone.Normalize(*req.Phone)
-		req.Phone = &normalized
+	req.Email, req.Phone = normalizeContacts(req.Email, req.Phone)
+	if err := validateContacts(deref(req.Email), deref(req.Phone)); err != nil {
+		return nil, err
 	}
 
 	u, err := uc.repo.GetID(ctx, id)
@@ -302,6 +318,9 @@ func (uc *usecase) PatchSelf(ctx context.Context, id uuid.UUID, req UserSelfUpda
 	}
 
 	req.ApplyToModel(u)
+	if u.Email == "" && u.Phone == "" {
+		return nil, userdomain.ContactRequiredError()
+	}
 
 	if req.Password != nil && *req.Password != "" {
 		// A valid access token alone must not allow a password change.
@@ -359,9 +378,9 @@ func (uc *usecase) Patch(ctx context.Context, actor Actor, id uuid.UUID, req Use
 		}
 	}
 
-	if req.Phone != nil {
-		normalized := phone.Normalize(*req.Phone)
-		req.Phone = &normalized
+	req.Email, req.Phone = normalizeContacts(req.Email, req.Phone)
+	if err := validateContacts(deref(req.Email), deref(req.Phone)); err != nil {
+		return nil, err
 	}
 
 	// Hash before opening the transaction: bcrypt is slow and must not hold
@@ -406,6 +425,9 @@ func (uc *usecase) patchAuthorized(ctx context.Context, actor Actor, id uuid.UUI
 
 	wasActiveSuperuser := isActiveSuperuser(target)
 	req.ApplyToModel(target)
+	if target.Email == "" && target.Phone == "" {
+		return nil, userdomain.ContactRequiredError()
+	}
 	if wasActiveSuperuser && !isActiveSuperuser(target) {
 		if err := uc.ensureAnotherSuperuser(ctx); err != nil {
 			return nil, err
@@ -428,6 +450,44 @@ func (uc *usecase) patchAuthorized(ctx context.Context, actor Actor, id uuid.UUI
 		return nil, err
 	}
 	return target, nil
+}
+
+// normalizeContacts normalizes the optional email and phone of an update.
+// nil stays nil (keep the stored value); "" stays "" (clear it).
+func normalizeContacts(email, number *string) (*string, *string) {
+	if email != nil {
+		e := userdomain.NormalizeEmail(*email)
+		email = &e
+	}
+	if number != nil {
+		n := phone.Normalize(*number)
+		number = &n
+	}
+	return email, number
+}
+
+// validateContacts checks the syntax of the normalized identifiers that are
+// set ("" means not set or cleared and is not checked here). Detail codes
+// match the DTO tags (email, e164) so clients see one vocabulary.
+func validateContacts(email, number string) error {
+	var details []apperr.FieldError
+	if email != "" && !userdomain.ValidEmail(email) {
+		details = append(details, apperr.FieldError{Field: "email", Code: "email", Message: "must be a valid email address"})
+	}
+	if number != "" && !userdomain.ValidPhone(number) {
+		details = append(details, apperr.FieldError{Field: "phone", Code: "e164", Message: "must be a phone number in E.164 format, e.g. +996500500500"})
+	}
+	if len(details) > 0 {
+		return apperr.Validation(details...)
+	}
+	return nil
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
 
 // Delete soft-deletes a user under the same rules as Patch.

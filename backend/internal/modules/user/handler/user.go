@@ -13,7 +13,7 @@ import (
 
 // userSortFields are the API fields GET /users accepts in ?sort=; the
 // repository whitelists the same names.
-var userSortFields = []string{"created_at", "last_name", "first_name", "phone"}
+var userSortFields = []string{"created_at", "last_name", "first_name", "phone", "email"}
 
 // UserHandler handles user-related HTTP requests.
 type UserHandler struct {
@@ -81,8 +81,8 @@ func (h *UserHandler) GetMe(c *gin.Context) {
 // @Produce json
 // @Param page query int false "Page number (>= 1)" default(1) minimum(1)
 // @Param limit query int false "Items per page (1..100)" default(10) minimum(1) maximum(100)
-// @Param sort query string false "Comma-separated fields, '-' prefix = descending, max 3. Allowed: created_at, last_name, first_name, phone. Default: -created_at" example(last_name,-created_at)
-// @Param search query string false "Search by name or phone"
+// @Param sort query string false "Comma-separated fields, '-' prefix = descending, max 3. Allowed: created_at, last_name, first_name, phone, email. Default: -created_at" example(last_name,-created_at)
+// @Param search query string false "Search by first name, last name, phone or email (substring, case-insensitive)"
 // @Param is_active query bool false "Filter by active status (true or false only)"
 // @Success 200 {object} usecase.UserListResponse
 // @Failure 400 {object} httpx.ErrorResponse "VALIDATION_FAILED (bad page, limit, sort or is_active)"
@@ -164,7 +164,7 @@ func (h *UserHandler) GetByPhone(c *gin.Context) {
 
 // UpdateMe godoc
 // @Summary Update own profile
-// @Description Changing the password requires current_password; a wrong or missing one is a 400 VALIDATION_FAILED with field current_password (not 401, which clients treat as an expired session).
+// @Description Changing the password requires current_password; a wrong or missing one is a 400 VALIDATION_FAILED with field current_password (not 401, which clients treat as an expired session). email / phone: omitted keeps the value, "" clears it; at least one of them must remain (else 400 with details for both).
 // @ID updateMe
 // @Tags users
 // @Security BearerAuth
@@ -175,7 +175,7 @@ func (h *UserHandler) GetByPhone(c *gin.Context) {
 // @Failure 400 {object} httpx.ErrorResponse "INVALID_JSON / VALIDATION_FAILED"
 // @Failure 401 {object} httpx.ErrorResponse "AUTH_TOKEN_MISSING / AUTH_TOKEN_INVALID"
 // @Failure 404 {object} httpx.ErrorResponse "USER_NOT_FOUND"
-// @Failure 409 {object} httpx.ErrorResponse "USER_PHONE_TAKEN / STALE_WRITE"
+// @Failure 409 {object} httpx.ErrorResponse "USER_EMAIL_TAKEN / USER_PHONE_TAKEN / STALE_WRITE"
 // @Failure 413 {object} httpx.ErrorResponse "REQUEST_TOO_LARGE"
 // @Router /api/v1/users/me [patch]
 func (h *UserHandler) UpdateMe(c *gin.Context) {
@@ -200,6 +200,7 @@ func (h *UserHandler) UpdateMe(c *gin.Context) {
 
 // Patch godoc
 // @Summary Update user (admin only)
+// @Description email / phone: omitted keeps the value, "" clears it; at least one of them must remain (else 400 with details for both).
 // @ID updateUser
 // @Tags users
 // @Security BearerAuth
@@ -212,7 +213,7 @@ func (h *UserHandler) UpdateMe(c *gin.Context) {
 // @Failure 401 {object} httpx.ErrorResponse "AUTH_TOKEN_MISSING / AUTH_TOKEN_INVALID"
 // @Failure 403 {object} httpx.ErrorResponse "AUTH_INSUFFICIENT_PRIVILEGES / INSUFFICIENT_ROLE"
 // @Failure 404 {object} httpx.ErrorResponse "USER_NOT_FOUND"
-// @Failure 409 {object} httpx.ErrorResponse "USER_PHONE_TAKEN / LAST_SUPERUSER / STALE_WRITE"
+// @Failure 409 {object} httpx.ErrorResponse "USER_EMAIL_TAKEN / USER_PHONE_TAKEN / LAST_SUPERUSER / STALE_WRITE"
 // @Failure 413 {object} httpx.ErrorResponse "REQUEST_TOO_LARGE"
 // @Router /api/v1/users/{id} [patch]
 func (h *UserHandler) Patch(c *gin.Context) {
@@ -242,6 +243,7 @@ func (h *UserHandler) Patch(c *gin.Context) {
 
 // Create godoc
 // @Summary Create user (admin only)
+// @Description At least one of email and phone is required; both are allowed. Email is stored lower-cased.
 // @ID createUser
 // @Tags users
 // @Security BearerAuth
@@ -252,7 +254,7 @@ func (h *UserHandler) Patch(c *gin.Context) {
 // @Failure 400 {object} httpx.ErrorResponse "INVALID_JSON / VALIDATION_FAILED"
 // @Failure 401 {object} httpx.ErrorResponse "AUTH_TOKEN_MISSING / AUTH_TOKEN_INVALID"
 // @Failure 403 {object} httpx.ErrorResponse "AUTH_INSUFFICIENT_PRIVILEGES / INSUFFICIENT_ROLE"
-// @Failure 409 {object} httpx.ErrorResponse "USER_PHONE_TAKEN"
+// @Failure 409 {object} httpx.ErrorResponse "USER_EMAIL_TAKEN / USER_PHONE_TAKEN"
 // @Failure 413 {object} httpx.ErrorResponse "REQUEST_TOO_LARGE"
 // @Router /api/v1/users [post]
 func (h *UserHandler) Create(c *gin.Context) {

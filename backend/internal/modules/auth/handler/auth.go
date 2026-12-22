@@ -21,13 +21,14 @@ func NewAuthHandler(usecase authusecase.UseCase) *AuthHandler {
 
 // Login godoc
 // @Summary Login user
+// @Description `login` is an email address (case-insensitive) or a phone number (E.164; spaces, dashes and a missing "+" are tolerated). Anything else is a 400 VALIDATION_FAILED with field login.
 // @ID authLogin
 // @Tags auth
 // @Accept json
 // @Produce json
 // @Param login body usecase.LoginRequestDTO true "Login credentials"
 // @Success 200 {object} usecase.LoginResponseDTO
-// @Failure 400 {object} httpx.ErrorResponse "INVALID_JSON / VALIDATION_FAILED"
+// @Failure 400 {object} httpx.ErrorResponse "INVALID_JSON / VALIDATION_FAILED (field login: neither an email nor an E.164 phone)"
 // @Failure 401 {object} httpx.ErrorResponse "INVALID_CREDENTIALS"
 // @Failure 403 {object} httpx.ErrorResponse "ACCOUNT_BLOCKED"
 // @Failure 413 {object} httpx.ErrorResponse "REQUEST_TOO_LARGE"

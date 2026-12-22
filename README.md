@@ -6,7 +6,7 @@ A production-ready admin panel template built with **Go/Gin** (backend) and **Re
 
 | Feature | Details |
 |---|---|
-| JWT Authentication | Access + refresh token pair, token blacklist via Redis |
+| JWT Authentication | Login by email or phone, access + refresh token pair, token blacklist via Redis |
 | RBAC | Three role levels: `user → admin → superuser` |
 | User Management | CRUD, search, soft delete, optimistic locking |
 | Audit Log | Every API action is recorded with user, IP, method, entity |
@@ -51,8 +51,8 @@ docker compose up --build
 ```
 
 The backend applies migrations and creates the superuser on startup
-(`RUN_MIGRATIONS=true`). Log in with `ADMIN_DEFAULT_PHONE` /
-`ADMIN_DEFAULT_PASSWORD` from `.env`.
+(`RUN_MIGRATIONS=true`). Log in with `ADMIN_DEFAULT_EMAIL` or `ADMIN_DEFAULT_PHONE`
+and `ADMIN_DEFAULT_PASSWORD` from `.env`.
 
 | Service | URL |
 |---|---|
@@ -76,8 +76,8 @@ Generate real values with `openssl rand -hex 32`.
 Production runs as a Docker Swarm stack (`deploy/stack.yml`). Migrations are not
 applied by default there: either set `RUN_MIGRATIONS=true` (safe with several
 replicas, a Postgres advisory lock serializes them) or run `/app/migrate up` as a
-separate step. Both also seed the superuser when `ADMIN_DEFAULT_PHONE` /
-`ADMIN_DEFAULT_PASSWORD` are set.
+separate step. Both also seed the superuser when `ADMIN_DEFAULT_PASSWORD` and at
+least one of `ADMIN_DEFAULT_EMAIL` / `ADMIN_DEFAULT_PHONE` are set.
 
 ## Local development
 

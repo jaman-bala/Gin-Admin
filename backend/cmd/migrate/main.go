@@ -71,7 +71,7 @@ func main() {
 		if err := postgres.Migrate(ctx, db, *dir); err != nil {
 			log.Fatalf("migrate up: %v", err)
 		}
-		if err := userrepository.SeedSuperuser(ctx, db, cfg.Admin.Phone, cfg.Admin.Password); err != nil {
+		if err := userrepository.SeedSuperuser(ctx, db, cfg.Admin.Email, cfg.Admin.Phone, cfg.Admin.Password); err != nil {
 			log.Fatalf("seed superuser: %v", err)
 		}
 		return

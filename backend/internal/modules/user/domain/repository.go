@@ -9,7 +9,7 @@ import (
 )
 
 // FilterParams holds pagination, sort and filter options for user queries.
-// Sort uses API field names (created_at, last_name, first_name, phone); the
+// Sort uses API field names (created_at, last_name, first_name, phone, email); the
 // repository maps them to columns through a whitelist. Empty Sort means the
 // default order (newest first).
 type FilterParams struct {
@@ -28,7 +28,10 @@ type Repository interface {
 	Patch(ctx context.Context, user *User) error
 	PatchFields(ctx context.Context, id uuid.UUID, fields PatchData) error
 	Delete(ctx context.Context, id uuid.UUID) error
+	// FindByPhone and FindByEmail look up a live account by its normalized
+	// identifier and return ErrUserNotFound when there is none.
 	FindByPhone(ctx context.Context, phone string) (*User, error)
+	FindByEmail(ctx context.Context, email string) (*User, error)
 	// LockActiveSuperusers locks every active superuser row until the
 	// surrounding transaction ends and returns how many there are. It must be
 	// called inside tx.Manager.WithinTx; concurrent callers serialize on it,

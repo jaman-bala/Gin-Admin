@@ -29,12 +29,16 @@ type UserListResponse struct {
 // string + validate:"oneof=..." (matching UserUpdateDTO.Role below) gives a
 // single clean enum in the spec and keeps the generated frontend client
 // buildable.
+//
+// Email and Phone are the login identifiers: at least one is required, both
+// are allowed.
 type UserRequestDTO struct {
 	FirstName  string `json:"first_name" validate:"required"`
 	LastName   string `json:"last_name"  validate:"required"`
 	MiddleName string `json:"middle_name"`
 	Password   string `json:"password" validate:"required,strong_password" example:"Password123"`
-	Phone      string `json:"phone"    validate:"required,e164"             example:"+996500500500"`
+	Email      string `json:"email"    validate:"required_without=Phone" example:"user@example.com"`
+	Phone      string `json:"phone"    validate:"required_without=Email" example:"+996500500500"`
 	Telegram   string `json:"telegram"`
 	Role       string `json:"role" validate:"required,oneof=user admin superuser"`
 } // @name UserCreateRequest
@@ -45,6 +49,7 @@ type UserResponseDTO struct {
 	FirstName  string      `json:"first_name"`
 	LastName   string      `json:"last_name"`
 	MiddleName string      `json:"middle_name"`
+	Email      string      `json:"email"`
 	Phone      string      `json:"phone"`
 	Role       domain.Role `json:"role"`
 	Photo      string      `json:"photo"`
@@ -56,11 +61,19 @@ type UserResponseDTO struct {
 } // @name UserResponse
 
 // UserUpdateDTO represents a request to update a user.
+//
+// Email and Phone: absent (null) keeps the value, "" clears it, anything else
+// must be valid, and at least one must remain. They carry no validate tags on
+// purpose: go-playground/validator applies `omitempty` only to the pointer
+// (nil), so a non-nil pointer to "" would still be checked by `email`/`e164`
+// and rejected, making "clear" impossible. The use case validates them
+// instead (validateContacts), with the same detail codes as the tags.
 type UserUpdateDTO struct {
 	FirstName  *string `json:"first_name"`
 	LastName   *string `json:"last_name"`
 	MiddleName *string `json:"middle_name"`
-	Phone      *string `json:"phone"     validate:"omitempty,e164" example:"+996500500500"`
+	Email      *string `json:"email"     example:"user@example.com"`
+	Phone      *string `json:"phone"     example:"+996500500500"`
 	Password   *string `json:"password"  validate:"omitempty,strong_password"`
 	Role       *string `json:"role"      validate:"omitempty,oneof=user admin superuser"`
 	Telegram   *string `json:"telegram"`
@@ -73,6 +86,7 @@ func (dto *UserResponseDTO) FromModel(u *domain.User) {
 	dto.FirstName = u.FirstName
 	dto.LastName = u.LastName
 	dto.MiddleName = u.MiddleName
+	dto.Email = u.Email
 	dto.Phone = u.Phone
 	dto.Role = u.Role
 	dto.Photo = u.Photo
@@ -94,6 +108,9 @@ func (dto *UserUpdateDTO) ApplyToModel(u *domain.User) {
 	if dto.MiddleName != nil {
 		u.MiddleName = *dto.MiddleName
 	}
+	if dto.Email != nil {
+		u.Email = *dto.Email
+	}
 	if dto.Phone != nil {
 		u.Phone = *dto.Phone
 	}
@@ -112,11 +129,14 @@ func (dto *UserUpdateDTO) ApplyToModel(u *domain.User) {
 // Role and IsActive are intentionally absent to prevent privilege escalation.
 // Changing the password requires CurrentPassword: a stolen access token alone
 // must not be enough to take over the account permanently.
+// Email and Phone follow the UserUpdateDTO rules ("" clears, at least one
+// must remain, validated by the use case, not by tags).
 type UserSelfUpdateDTO struct {
 	FirstName       *string `json:"first_name"`
 	LastName        *string `json:"last_name"`
 	MiddleName      *string `json:"middle_name"`
-	Phone           *string `json:"phone"            validate:"omitempty,e164"            example:"+996500500500"`
+	Email           *string `json:"email"                                                 example:"user@example.com"`
+	Phone           *string `json:"phone"                                                 example:"+996500500500"`
 	Password        *string `json:"password"         validate:"omitempty,strong_password"`
 	CurrentPassword *string `json:"current_password"`
 	Telegram        *string `json:"telegram"`
@@ -131,6 +151,9 @@ func (dto *UserSelfUpdateDTO) ApplyToModel(u *domain.User) {
 	}
 	if dto.MiddleName != nil {
 		u.MiddleName = *dto.MiddleName
+	}
+	if dto.Email != nil {
+		u.Email = *dto.Email
 	}
 	if dto.Phone != nil {
 		u.Phone = *dto.Phone

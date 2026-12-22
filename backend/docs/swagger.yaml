@@ -41,6 +41,8 @@ definitions:
         type: string
       deleted_at:
         type: string
+      email:
+        type: string
       first_name:
         type: string
       id:
@@ -107,15 +109,16 @@ definitions:
     type: object
   LoginRequest:
     properties:
+      login:
+        example: admin@example.com
+        maxLength: 254
+        type: string
       password:
         example: Password123
         type: string
-      phone:
-        example: "+996500500500"
-        type: string
     required:
+    - login
     - password
-    - phone
     type: object
   LoginResponse:
     properties:
@@ -158,6 +161,9 @@ definitions:
     type: object
   UserCreateRequest:
     properties:
+      email:
+        example: user@example.com
+        type: string
       first_name:
         type: string
       last_name:
@@ -182,7 +188,6 @@ definitions:
     - first_name
     - last_name
     - password
-    - phone
     - role
     type: object
   UserList:
@@ -203,6 +208,8 @@ definitions:
       created_at:
         type: string
       deleted_at:
+        type: string
+      email:
         type: string
       first_name:
         type: string
@@ -228,6 +235,9 @@ definitions:
   UserSelfUpdateRequest:
     properties:
       current_password:
+        type: string
+      email:
+        example: user@example.com
         type: string
       first_name:
         type: string
@@ -258,6 +268,9 @@ definitions:
     type: object
   UserUpdateRequest:
     properties:
+      email:
+        example: user@example.com
+        type: string
       first_name:
         type: string
       is_active:
@@ -342,6 +355,9 @@ paths:
     post:
       consumes:
       - application/json
+      description: '`login` is an email address (case-insensitive) or a phone number
+        (E.164; spaces, dashes and a missing "+" are tolerated). Anything else is
+        a 400 VALIDATION_FAILED with field login.'
       operationId: authLogin
       parameters:
       - description: Login credentials
@@ -358,7 +374,8 @@ paths:
           schema:
             $ref: '#/definitions/LoginResponse'
         "400":
-          description: INVALID_JSON / VALIDATION_FAILED
+          description: 'INVALID_JSON / VALIDATION_FAILED (field login: neither an
+            email nor an E.164 phone)'
           schema:
             $ref: '#/definitions/ErrorResponse'
         "401":
@@ -465,12 +482,12 @@ paths:
         name: limit
         type: integer
       - description: 'Comma-separated fields, ''-'' prefix = descending, max 3. Allowed:
-          created_at, last_name, first_name, phone. Default: -created_at'
+          created_at, last_name, first_name, phone, email. Default: -created_at'
         example: last_name,-created_at
         in: query
         name: sort
         type: string
-      - description: Search by name or phone
+      - description: Search by first name, last name, phone or email (substring, case-insensitive)
         in: query
         name: search
         type: string
@@ -505,6 +522,8 @@ paths:
     post:
       consumes:
       - application/json
+      description: At least one of email and phone is required; both are allowed.
+        Email is stored lower-cased.
       operationId: createUser
       parameters:
       - description: User data
@@ -533,7 +552,7 @@ paths:
           schema:
             $ref: '#/definitions/ErrorResponse'
         "409":
-          description: USER_PHONE_TAKEN
+          description: USER_EMAIL_TAKEN / USER_PHONE_TAKEN
           schema:
             $ref: '#/definitions/ErrorResponse'
         "413":
@@ -626,6 +645,8 @@ paths:
     patch:
       consumes:
       - application/json
+      description: 'email / phone: omitted keeps the value, "" clears it; at least
+        one of them must remain (else 400 with details for both).'
       operationId: updateUser
       parameters:
       - description: User ID
@@ -664,7 +685,7 @@ paths:
           schema:
             $ref: '#/definitions/ErrorResponse'
         "409":
-          description: USER_PHONE_TAKEN / LAST_SUPERUSER / STALE_WRITE
+          description: USER_EMAIL_TAKEN / USER_PHONE_TAKEN / LAST_SUPERUSER / STALE_WRITE
           schema:
             $ref: '#/definitions/ErrorResponse'
         "413":
@@ -702,9 +723,11 @@ paths:
     patch:
       consumes:
       - application/json
-      description: Changing the password requires current_password; a wrong or missing
+      description: 'Changing the password requires current_password; a wrong or missing
         one is a 400 VALIDATION_FAILED with field current_password (not 401, which
-        clients treat as an expired session).
+        clients treat as an expired session). email / phone: omitted keeps the value,
+        "" clears it; at least one of them must remain (else 400 with details for
+        both).'
       operationId: updateMe
       parameters:
       - description: Fields to update
@@ -733,7 +756,7 @@ paths:
           schema:
             $ref: '#/definitions/ErrorResponse'
         "409":
-          description: USER_PHONE_TAKEN / STALE_WRITE
+          description: USER_EMAIL_TAKEN / USER_PHONE_TAKEN / STALE_WRITE
           schema:
             $ref: '#/definitions/ErrorResponse'
         "413":

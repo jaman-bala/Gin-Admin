@@ -1,10 +1,14 @@
 package postgres
 
 import (
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/paging"
+
+	"github.com/lib/pq"
 )
 
 func TestOrderBy(t *testing.T) {
@@ -50,5 +54,40 @@ func TestOrderBy_InjectionNeverReachesSQL(t *testing.T) {
 		if strings.Contains(got, "DROP") || strings.Contains(got, ";") {
 			t.Errorf("client input reached the SQL text: %q", got)
 		}
+	}
+}
+
+func TestViolatedConstraint(t *testing.T) {
+	unique := &pq.Error{Code: "23505", Constraint: "ux_users_email_active"}
+	check := &pq.Error{Code: "23514", Constraint: "ck_users_contact_present"}
+	other := &pq.Error{Code: "23503", Constraint: "fk_audit_logs_user_id"}
+
+	tests := []struct {
+		name       string
+		err        error
+		wantUnique string
+		wantUOK    bool
+		wantCheck  string
+		wantCOK    bool
+	}{
+		{"unique violation", unique, "ux_users_email_active", true, "", false},
+		{"wrapped unique violation", fmt.Errorf("create user: %w", unique), "ux_users_email_active", true, "", false},
+		{"check violation", check, "", false, "ck_users_contact_present", true},
+		{"foreign key violation is neither", other, "", false, "", false},
+		{"non-pq error", errors.New("boom"), "", false, "", false},
+		{"nil", nil, "", false, "", false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if c, ok := UniqueViolationConstraint(tc.err); c != tc.wantUnique || ok != tc.wantUOK {
+				t.Errorf("UniqueViolationConstraint = %q, %v; want %q, %v", c, ok, tc.wantUnique, tc.wantUOK)
+			}
+			if got := IsUniqueViolation(tc.err); got != tc.wantUOK {
+				t.Errorf("IsUniqueViolation = %v, want %v", got, tc.wantUOK)
+			}
+			if c, ok := CheckViolationConstraint(tc.err); c != tc.wantCheck || ok != tc.wantCOK {
+				t.Errorf("CheckViolationConstraint = %q, %v; want %q, %v", c, ok, tc.wantCheck, tc.wantCOK)
+			}
+		})
 	}
 }

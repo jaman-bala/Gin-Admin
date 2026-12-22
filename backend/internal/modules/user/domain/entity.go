@@ -48,11 +48,15 @@ type User struct {
 	FirstName  string
 	LastName   string
 	MiddleName string
-	Phone      string
-	Password   string
-	Role       Role
-	Photo      string
-	Telegram   string
+	// Email and Phone are the login identifiers. Either may be empty (not
+	// set), never both; Email is stored lower-cased (NormalizeEmail), Phone
+	// in E.164 form (phone.Normalize).
+	Email    string
+	Phone    string
+	Password string
+	Role     Role
+	Photo    string
+	Telegram string
 
 	IsActive bool
 
@@ -62,7 +66,7 @@ type User struct {
 
 	// Version is the optimistic-lock counter. Repository.Patch checks it in
 	// the WHERE clause and rejects the write if it no longer matches — set
-	// from whatever GetID/FindByPhone/GetWithFilters last read, never by
+	// from whatever GetID/FindByPhone/FindByEmail/GetWithFilters last read, never by
 	// callers.
 	Version int
 }

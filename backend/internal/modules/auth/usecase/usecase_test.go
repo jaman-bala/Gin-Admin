@@ -10,6 +10,7 @@ import (
 	authdomain "github.com/jaman-bala/Gin-Admin/backend/internal/modules/auth/domain"
 	tokenUC "github.com/jaman-bala/Gin-Admin/backend/internal/modules/auth/token"
 	userdomain "github.com/jaman-bala/Gin-Admin/backend/internal/modules/user/domain"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/apperr"
 	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/jwt"
 
 	"golang.org/x/crypto/bcrypt"
@@ -22,15 +23,21 @@ const testPassword = "Password123"
 
 type fakeUserRepo struct {
 	byPhone map[string]*userdomain.User
+	byEmail map[string]*userdomain.User
 	byID    map[uuid.UUID]*userdomain.User
-	findErr error // returned by FindByPhone when set
+	findErr error // returned by FindByPhone and FindByEmail when set
 	getErr  error // returned by GetID when set
 }
 
 func newFakeUserRepo(users ...*userdomain.User) *fakeUserRepo {
-	r := &fakeUserRepo{byPhone: map[string]*userdomain.User{}, byID: map[uuid.UUID]*userdomain.User{}}
+	r := &fakeUserRepo{byPhone: map[string]*userdomain.User{}, byEmail: map[string]*userdomain.User{}, byID: map[uuid.UUID]*userdomain.User{}}
 	for _, u := range users {
-		r.byPhone[u.Phone] = u
+		if u.Phone != "" {
+			r.byPhone[u.Phone] = u
+		}
+		if u.Email != "" {
+			r.byEmail[u.Email] = u
+		}
 		r.byID[u.ID] = u
 	}
 	return r
@@ -41,6 +48,16 @@ func (r *fakeUserRepo) FindByPhone(_ context.Context, phone string) (*userdomain
 		return nil, r.findErr
 	}
 	if u, ok := r.byPhone[phone]; ok {
+		return u, nil
+	}
+	return nil, userdomain.ErrUserNotFound
+}
+
+func (r *fakeUserRepo) FindByEmail(_ context.Context, email string) (*userdomain.User, error) {
+	if r.findErr != nil {
+		return nil, r.findErr
+	}
+	if u, ok := r.byEmail[email]; ok {
 		return u, nil
 	}
 	return nil, userdomain.ErrUserNotFound
@@ -178,9 +195,9 @@ func newUser(t *testing.T, phone string, role userdomain.Role, active bool) *use
 	return &userdomain.User{ID: uuid.NewV7(), Phone: phone, Password: h, Role: role, IsActive: active}
 }
 
-func login(t *testing.T, e *env, phone string) *LoginResponseDTO {
+func login(t *testing.T, e *env, identifier string) *LoginResponseDTO {
 	t.Helper()
-	resp, err := e.uc.Login(context.Background(), LoginRequestDTO{Phone: phone, Password: testPassword})
+	resp, err := e.uc.Login(context.Background(), LoginRequestDTO{Login: identifier, Password: testPassword})
 	if err != nil {
 		t.Fatalf("Login: %v", err)
 	}
@@ -192,7 +209,9 @@ func login(t *testing.T, e *env, phone string) *LoginResponseDTO {
 func TestLogin(t *testing.T) {
 	ctx := context.Background()
 	active := newUser(t, "+996500500500", userdomain.RoleAdmin, true)
+	active.Email = "admin@example.com"
 	blocked := newUser(t, "+996500500501", userdomain.RoleUser, false)
+	blocked.Email = "blocked@example.com"
 	e := newEnv(t, nil, active, blocked)
 
 	tests := []struct {
@@ -200,12 +219,17 @@ func TestLogin(t *testing.T) {
 		req     LoginRequestDTO
 		wantErr error
 	}{
-		{"ok", LoginRequestDTO{Phone: "+996500500500", Password: testPassword}, nil},
-		{"phone is normalized (no plus, spaces, dashes)", LoginRequestDTO{Phone: "996 500-500 500", Password: testPassword}, nil},
-		{"wrong password", LoginRequestDTO{Phone: "+996500500500", Password: "wrong"}, authdomain.ErrInvalidCredentials},
-		{"empty password", LoginRequestDTO{Phone: "+996500500500", Password: ""}, authdomain.ErrInvalidCredentials},
-		{"unknown phone looks like wrong password", LoginRequestDTO{Phone: "+996700000000", Password: testPassword}, authdomain.ErrInvalidCredentials},
-		{"blocked account", LoginRequestDTO{Phone: "+996500500501", Password: testPassword}, userdomain.ErrAccountBlocked},
+		{"ok by phone", LoginRequestDTO{Login: "+996500500500", Password: testPassword}, nil},
+		{"phone is normalized (no plus, spaces, dashes)", LoginRequestDTO{Login: "996 500-500 500", Password: testPassword}, nil},
+		{"ok by email", LoginRequestDTO{Login: "admin@example.com", Password: testPassword}, nil},
+		{"email is case-insensitive and trimmed", LoginRequestDTO{Login: "  Admin@Example.COM ", Password: testPassword}, nil},
+		{"wrong password", LoginRequestDTO{Login: "+996500500500", Password: "wrong"}, authdomain.ErrInvalidCredentials},
+		{"wrong password by email", LoginRequestDTO{Login: "admin@example.com", Password: "wrong"}, authdomain.ErrInvalidCredentials},
+		{"empty password", LoginRequestDTO{Login: "+996500500500", Password: ""}, authdomain.ErrInvalidCredentials},
+		{"unknown phone looks like wrong password", LoginRequestDTO{Login: "+996700000000", Password: testPassword}, authdomain.ErrInvalidCredentials},
+		{"unknown email looks like wrong password", LoginRequestDTO{Login: "ghost@example.com", Password: testPassword}, authdomain.ErrInvalidCredentials},
+		{"blocked account", LoginRequestDTO{Login: "+996500500501", Password: testPassword}, userdomain.ErrAccountBlocked},
+		{"blocked account by email", LoginRequestDTO{Login: "blocked@example.com", Password: testPassword}, userdomain.ErrAccountBlocked},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -241,7 +265,7 @@ func TestLogin_BlockedStatusIsReportedBeforePasswordCheck(t *testing.T) {
 	blocked := newUser(t, "+996500500501", userdomain.RoleUser, false)
 	e := newEnv(t, nil, blocked)
 
-	resp, err := e.uc.Login(context.Background(), LoginRequestDTO{Phone: blocked.Phone, Password: "wrong"})
+	resp, err := e.uc.Login(context.Background(), LoginRequestDTO{Login: blocked.Phone, Password: "wrong"})
 	if !errors.Is(err, userdomain.ErrAccountBlocked) || resp != nil {
 		t.Fatalf("got %+v, %v; want nil, ErrAccountBlocked", resp, err)
 	}
@@ -252,12 +276,50 @@ func TestLogin_RepositoryFailureIsNotInvalidCredentials(t *testing.T) {
 	boom := errors.New("db down")
 	e.users.findErr = boom
 
-	_, err := e.uc.Login(context.Background(), LoginRequestDTO{Phone: "+996500500500", Password: testPassword})
-	if !errors.Is(err, boom) {
-		t.Fatalf("err = %v, want it to wrap the db error", err)
+	for _, identifier := range []string{"+996500500500", "admin@example.com"} {
+		_, err := e.uc.Login(context.Background(), LoginRequestDTO{Login: identifier, Password: testPassword})
+		if !errors.Is(err, boom) {
+			t.Fatalf("%s: err = %v, want it to wrap the db error", identifier, err)
+		}
+		if errors.Is(err, authdomain.ErrInvalidCredentials) {
+			t.Errorf("%s: a DB outage must surface as 5xx, not as 'wrong password'", identifier)
+		}
 	}
-	if errors.Is(err, authdomain.ErrInvalidCredentials) {
-		t.Error("a DB outage must surface as 5xx, not as 'wrong password'")
+}
+
+// A login that is neither an email nor a phone is a validation error on the
+// "login" field, decided before any lookup and without touching the budget.
+func TestLogin_MalformedLoginIsValidationError(t *testing.T) {
+	e := newEnv(t, nil)
+	e.users.findErr = errors.New("repository must not be called")
+
+	for _, raw := range []string{"", "   ", "not-an-identifier", "a@", "Bob <b@x.y>", "+99650"} {
+		_, err := e.uc.Login(context.Background(), LoginRequestDTO{Login: raw, Password: testPassword})
+		var ae *apperr.Error
+		if !errors.As(err, &ae) || ae.Code != apperr.CodeValidationFailed || ae.Kind != apperr.KindInvalid {
+			t.Fatalf("%q: err = %v, want VALIDATION_FAILED", raw, err)
+		}
+		if len(ae.Details) != 1 || ae.Details[0].Field != "login" {
+			t.Errorf("%q: details = %+v, want one detail for login", raw, ae.Details)
+		}
+	}
+	if len(e.limiter.n) != 0 {
+		t.Errorf("a malformed login must not spend any budget: %v", e.limiter.n)
+	}
+}
+
+// The lookup runs before the budget check (the budget is keyed by account),
+// so a lookup failure ends the attempt before any slot is taken: an outage
+// must not burn honest users' budgets.
+func TestLogin_RepositoryFailureDoesNotSpendBudget(t *testing.T) {
+	e := newEnv(t, nil)
+	e.users.findErr = errors.New("db down")
+
+	if _, err := e.uc.Login(context.Background(), LoginRequestDTO{Login: "+996500500500", Password: testPassword}); err == nil {
+		t.Fatal("want an error")
+	}
+	if len(e.limiter.n) != 0 {
+		t.Errorf("budget spent despite the lookup failure: %v", e.limiter.n)
 	}
 }
 

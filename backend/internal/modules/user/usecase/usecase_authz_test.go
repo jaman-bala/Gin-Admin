@@ -38,13 +38,36 @@ func (r *memRepo) GetID(_ context.Context, id uuid.UUID) (*userdomain.User, erro
 	return &c, nil
 }
 
+// checkUnique mimics the partial unique indexes: a non-empty email or phone
+// may belong to one live user only.
+func (r *memRepo) checkUnique(u *userdomain.User) error {
+	for _, o := range r.users {
+		if o.ID == u.ID || o.DeletedAt != nil {
+			continue
+		}
+		if u.Email != "" && o.Email == u.Email {
+			return userdomain.ErrEmailAlreadyExists
+		}
+		if u.Phone != "" && o.Phone == u.Phone {
+			return userdomain.ErrPhoneAlreadyExists
+		}
+	}
+	return nil
+}
+
 func (r *memRepo) Create(_ context.Context, u *userdomain.User) error {
+	if err := r.checkUnique(u); err != nil {
+		return err
+	}
 	c := *u
 	r.users[u.ID] = &c
 	return nil
 }
 
 func (r *memRepo) Patch(_ context.Context, u *userdomain.User) error {
+	if err := r.checkUnique(u); err != nil {
+		return err
+	}
 	c := *u
 	r.users[u.ID] = &c
 	return nil

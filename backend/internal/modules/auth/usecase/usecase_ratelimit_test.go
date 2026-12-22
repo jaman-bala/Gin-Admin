@@ -12,7 +12,7 @@ import (
 )
 
 func init() {
-	// dummyHash is compared on every unknown-phone login; at production cost
+	// dummyHash is compared on every unknown-account login; at production cost
 	// that makes the throttling tests needlessly slow.
 	h, err := bcrypt.GenerateFromPassword([]byte("dummy-timing-equalizer"), bcrypt.MinCost)
 	if err != nil {
@@ -21,8 +21,8 @@ func init() {
 	dummyHash = string(h)
 }
 
-func tryLogin(e *env, phone, password string) error {
-	_, err := e.uc.Login(context.Background(), LoginRequestDTO{Phone: phone, Password: password})
+func tryLogin(e *env, identifier, password string) error {
+	_, err := e.uc.Login(context.Background(), LoginRequestDTO{Login: identifier, Password: password})
 	return err
 }
 
@@ -128,13 +128,115 @@ func TestLogin_PhoneFormatsShareOneBudget(t *testing.T) {
 	}
 }
 
+// One account, two identifiers, one budget: keyed by what the client typed,
+// an attacker could alternate email and phone to double the guesses.
+func TestLogin_EmailAndPhoneShareOneBudget(t *testing.T) {
+	u := newUser(t, "+996500500500", userdomain.RoleUser, true)
+	u.Email = "victim@example.com"
+	e := newEnv(t, nil, u)
+
+	for i := int64(0); i < accountMaxFailures; i++ {
+		identifier := "Victim@Example.com"
+		if i%2 == 1 {
+			identifier = "996 500 500 500"
+		}
+		if err := tryLogin(e, identifier, "wrong"); !errors.Is(err, authdomain.ErrInvalidCredentials) {
+			t.Fatalf("guess %d via %q: err = %v, want ErrInvalidCredentials", i+1, identifier, err)
+		}
+	}
+	for _, identifier := range []string{u.Phone, u.Email} {
+		if err := tryLogin(e, identifier, testPassword); !errors.Is(err, authdomain.ErrTooManyAttempts) {
+			t.Errorf("via %q after the shared budget is spent: err = %v, want ErrTooManyAttempts", identifier, err)
+		}
+	}
+	want := "rate_limit:login:account:" + u.ID.String()
+	if len(e.limiter.n) != 1 || e.limiter.n[want] == 0 {
+		t.Errorf("limiter keys = %v, want only %q", e.limiter.n, want)
+	}
+}
+
+// Failures via email alone count against a later attempt via phone.
+func TestLogin_FailuresViaEmailCountAgainstPhone(t *testing.T) {
+	u := newUser(t, "+996500500500", userdomain.RoleUser, true)
+	u.Email = "victim@example.com"
+	e := newEnv(t, nil, u)
+
+	for i := int64(0); i < accountMaxFailures; i++ {
+		_ = tryLogin(e, u.Email, "wrong")
+	}
+	if err := tryLogin(e, u.Phone, "wrong"); !errors.Is(err, authdomain.ErrTooManyAttempts) {
+		t.Fatalf("err = %v, want ErrTooManyAttempts", err)
+	}
+}
+
+// Identifiers that match no account are throttled under a key built from the
+// kind and the normalized value, never from an account id.
+func TestLogin_UnknownIdentifiersUseUnknownKey(t *testing.T) {
+	e := newEnv(t, nil)
+	_ = tryLogin(e, "Ghost@Example.com", "x")
+	_ = tryLogin(e, "996 700 000 000", "x")
+
+	for _, key := range []string{"rate_limit:login:unknown:email:ghost@example.com", "rate_limit:login:unknown:phone:+996700000000"} {
+		if e.limiter.n[key] != 1 {
+			t.Errorf("counter %q = %d, want 1 (all: %v)", key, e.limiter.n[key], e.limiter.n)
+		}
+	}
+	if len(e.limiter.n) != 2 {
+		t.Errorf("limiter keys = %v, want exactly the two unknown keys", e.limiter.n)
+	}
+}
+
+func TestLogin_UnknownEmailIsThrottledToo(t *testing.T) {
+	e := newEnv(t, nil)
+	for i := int64(0); i < accountMaxFailures; i++ {
+		if err := tryLogin(e, "ghost@example.com", "x"); !errors.Is(err, authdomain.ErrInvalidCredentials) {
+			t.Fatalf("attempt %d: err = %v, want ErrInvalidCredentials", i+1, err)
+		}
+	}
+	if err := tryLogin(e, "GHOST@example.com", "x"); !errors.Is(err, authdomain.ErrTooManyAttempts) {
+		t.Fatalf("err = %v, want ErrTooManyAttempts (same behaviour as for a real account)", err)
+	}
+}
+
+func TestLogin_SuccessReleasesTheSlot(t *testing.T) {
+	u := newUser(t, "+996500500500", userdomain.RoleUser, true)
+	u.Email = "user@example.com"
+	e := newEnv(t, nil, u)
+
+	_ = tryLogin(e, u.Email, "wrong") // one failure stays counted
+	if err := tryLogin(e, u.Phone, testPassword); err != nil {
+		t.Fatal(err)
+	}
+	key := "rate_limit:login:account:" + u.ID.String()
+	if got := e.limiter.n[key]; got != 1 {
+		t.Errorf("counter = %d, want 1: the success gives its own slot back and keeps the earlier failure", got)
+	}
+}
+
+func TestLogin_BlockedAccountSpendsBudget(t *testing.T) {
+	u := newUser(t, "+996500500500", userdomain.RoleUser, false)
+	u.Email = "blocked@example.com"
+	e := newEnv(t, nil, u)
+
+	if err := tryLogin(e, u.Email, testPassword); !errors.Is(err, userdomain.ErrAccountBlocked) {
+		t.Fatalf("err = %v, want ErrAccountBlocked", err)
+	}
+	if got := e.limiter.n["rate_limit:login:account:"+u.ID.String()]; got != 1 {
+		t.Errorf("counter = %d, want 1: only a success releases the slot", got)
+	}
+}
+
 func TestLogin_LimiterOutageFailsOpen(t *testing.T) {
 	u := newUser(t, "+996500500500", userdomain.RoleUser, true)
 	e := newEnv(t, nil, u)
+	u.Email = "user@example.com"
+	e.users.byEmail[u.Email] = u
 	e.limiter.incErr = errors.New("redis down")
 
-	if err := tryLogin(e, u.Phone, testPassword); err != nil {
-		t.Fatalf("a Redis outage must not lock everyone out: %v", err)
+	for _, identifier := range []string{u.Phone, u.Email} {
+		if err := tryLogin(e, identifier, testPassword); err != nil {
+			t.Fatalf("via %q: a Redis outage must not lock everyone out: %v", identifier, err)
+		}
 	}
 }
 

@@ -93,6 +93,7 @@ const docTemplate = `{
         },
         "/api/v1/auth/login": {
             "post": {
+                "description": "` + "`" + `login` + "`" + ` is an email address (case-insensitive) or a phone number (E.164; spaces, dashes and a missing \"+\" are tolerated). Anything else is a 400 VALIDATION_FAILED with field login.",
                 "consumes": [
                     "application/json"
                 ],
@@ -123,7 +124,7 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "INVALID_JSON / VALIDATION_FAILED",
+                        "description": "INVALID_JSON / VALIDATION_FAILED (field login: neither an email nor an E.164 phone)",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -292,13 +293,13 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "example": "last_name,-created_at",
-                        "description": "Comma-separated fields, '-' prefix = descending, max 3. Allowed: created_at, last_name, first_name, phone. Default: -created_at",
+                        "description": "Comma-separated fields, '-' prefix = descending, max 3. Allowed: created_at, last_name, first_name, phone, email. Default: -created_at",
                         "name": "sort",
                         "in": "query"
                     },
                     {
                         "type": "string",
-                        "description": "Search by name or phone",
+                        "description": "Search by first name, last name, phone or email (substring, case-insensitive)",
                         "name": "search",
                         "in": "query"
                     },
@@ -342,6 +343,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "At least one of email and phone is required; both are allowed. Email is stored lower-cased.",
                 "consumes": [
                     "application/json"
                 ],
@@ -390,7 +392,7 @@ const docTemplate = `{
                         }
                     },
                     "409": {
-                        "description": "USER_PHONE_TAKEN",
+                        "description": "USER_EMAIL_TAKEN / USER_PHONE_TAKEN",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -446,7 +448,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Changing the password requires current_password; a wrong or missing one is a 400 VALIDATION_FAILED with field current_password (not 401, which clients treat as an expired session).",
+                "description": "Changing the password requires current_password; a wrong or missing one is a 400 VALIDATION_FAILED with field current_password (not 401, which clients treat as an expired session). email / phone: omitted keeps the value, \"\" clears it; at least one of them must remain (else 400 with details for both).",
                 "consumes": [
                     "application/json"
                 ],
@@ -495,7 +497,7 @@ const docTemplate = `{
                         }
                     },
                     "409": {
-                        "description": "USER_PHONE_TAKEN / STALE_WRITE",
+                        "description": "USER_EMAIL_TAKEN / USER_PHONE_TAKEN / STALE_WRITE",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -723,6 +725,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "email / phone: omitted keeps the value, \"\" clears it; at least one of them must remain (else 400 with details for both).",
                 "consumes": [
                     "application/json"
                 ],
@@ -785,7 +788,7 @@ const docTemplate = `{
                         }
                     },
                     "409": {
-                        "description": "USER_PHONE_TAKEN / LAST_SUPERUSER / STALE_WRITE",
+                        "description": "USER_EMAIL_TAKEN / USER_PHONE_TAKEN / LAST_SUPERUSER / STALE_WRITE",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -893,6 +896,9 @@ const docTemplate = `{
                 "deleted_at": {
                     "type": "string"
                 },
+                "email": {
+                    "type": "string"
+                },
                 "first_name": {
                     "type": "string"
                 },
@@ -983,17 +989,18 @@ const docTemplate = `{
         "LoginRequest": {
             "type": "object",
             "required": [
-                "password",
-                "phone"
+                "login",
+                "password"
             ],
             "properties": {
+                "login": {
+                    "type": "string",
+                    "maxLength": 254,
+                    "example": "admin@example.com"
+                },
                 "password": {
                     "type": "string",
                     "example": "Password123"
-                },
-                "phone": {
-                    "type": "string",
-                    "example": "+996500500500"
                 }
             }
         },
@@ -1061,10 +1068,13 @@ const docTemplate = `{
                 "first_name",
                 "last_name",
                 "password",
-                "phone",
                 "role"
             ],
             "properties": {
+                "email": {
+                    "type": "string",
+                    "example": "user@example.com"
+                },
                 "first_name": {
                     "type": "string"
                 },
@@ -1124,6 +1134,9 @@ const docTemplate = `{
                 "deleted_at": {
                     "type": "string"
                 },
+                "email": {
+                    "type": "string"
+                },
                 "first_name": {
                     "type": "string"
                 },
@@ -1161,6 +1174,10 @@ const docTemplate = `{
             "properties": {
                 "current_password": {
                     "type": "string"
+                },
+                "email": {
+                    "type": "string",
+                    "example": "user@example.com"
                 },
                 "first_name": {
                     "type": "string"
@@ -1206,6 +1223,10 @@ const docTemplate = `{
         "UserUpdateRequest": {
             "type": "object",
             "properties": {
+                "email": {
+                    "type": "string",
+                    "example": "user@example.com"
+                },
                 "first_name": {
                     "type": "string"
                 },
