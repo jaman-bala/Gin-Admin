@@ -2,8 +2,8 @@ package handler
 
 import (
 	"fmt"
-	"net/http"
 
+	authdomain "github.com/jaman-bala/Gin-Admin/backend/internal/modules/auth/domain"
 	userdomain "github.com/jaman-bala/Gin-Admin/backend/internal/modules/user/domain"
 	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/httpx"
 
@@ -26,20 +26,12 @@ func RequireRoleLevelMiddleware(minLevel int) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		roleValue, exists := c.Get(httpx.CtxRole)
 		if !exists {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
-				"error": "User role not defined",
-				"code":  "AUTH_ROLE_MISSING",
-			})
+			httpx.RespondError(c, authdomain.ErrRoleMissing)
 			return
 		}
 
 		if roleLevel(fmt.Sprintf("%v", roleValue)) < minLevel {
-			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
-				"error":          "Insufficient permissions",
-				"code":           "AUTH_INSUFFICIENT_PRIVILEGES",
-				"required_level": minLevel,
-				"user_role":      roleValue,
-			})
+			httpx.RespondError(c, authdomain.ErrInsufficientPrivileges)
 			return
 		}
 

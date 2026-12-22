@@ -5,9 +5,11 @@ build:
 	go build -o bin/api ./cmd/api
 	go build -o bin/migrate ./cmd/migrate
 
-# Generate swagger docs
+# Generate swagger docs. Runs the swag version pinned in go.mod, so nothing
+# has to be installed and everyone generates identical output.
+SWAG_VERSION := $(shell go list -m -f '{{.Version}}' github.com/swaggo/swag)
 swag:
-	swag init -g cmd/api/main.go
+	go run github.com/swaggo/swag/cmd/swag@$(SWAG_VERSION) init -g cmd/api/main.go
 
 # Full codegen: swagger → TypeScript types (run after adding/editing Go handlers)
 gen: swag

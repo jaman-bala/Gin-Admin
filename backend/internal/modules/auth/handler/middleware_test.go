@@ -80,8 +80,8 @@ func TestAuthMiddleware_RejectsMissingOrMalformedHeader(t *testing.T) {
 			if stub.callCount != 0 {
 				t.Error("use case must not be consulted for a header that carries no token")
 			}
-			if !strings.Contains(w.Body.String(), "AUTH_TOKEN_MISSING") {
-				t.Errorf("body = %s, want AUTH_TOKEN_MISSING", w.Body.String())
+			if got := envelope(t, w).Code; got != "AUTH_TOKEN_MISSING" {
+				t.Errorf("code = %q, want AUTH_TOKEN_MISSING", got)
 			}
 		})
 	}
@@ -95,8 +95,8 @@ func TestAuthMiddleware_InvalidTokenDoesNotLeakInternals(t *testing.T) {
 		t.Fatalf("status = %d reached = %v, want 401 and not reached", w.Code, *reached)
 	}
 	body := w.Body.String()
-	if !strings.Contains(body, "AUTH_TOKEN_INVALID") {
-		t.Errorf("body = %s, want AUTH_TOKEN_INVALID", body)
+	if got := envelope(t, w).Code; got != "AUTH_TOKEN_INVALID" {
+		t.Errorf("code = %q, want AUTH_TOKEN_INVALID", got)
 	}
 	for _, leak := range []string{"redis", "10.0.0.5", "connection refused"} {
 		if strings.Contains(body, leak) {
@@ -150,6 +150,11 @@ func TestAuthThenRole_Chain(t *testing.T) {
 
 			if w.Code != tc.want {
 				t.Fatalf("status = %d, want %d (body %s)", w.Code, tc.want, w.Body.String())
+			}
+			if tc.want == http.StatusForbidden {
+				if got := envelope(t, w).Code; got != "AUTH_INSUFFICIENT_PRIVILEGES" {
+					t.Errorf("code = %q, want AUTH_INSUFFICIENT_PRIVILEGES", got)
+				}
 			}
 			if *reached != (tc.want == http.StatusOK) {
 				t.Errorf("handler reached = %v, want %v", *reached, tc.want == http.StatusOK)

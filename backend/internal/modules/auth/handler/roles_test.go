@@ -43,8 +43,8 @@ func TestRequireRoleLevel_MissingRoleInContext(t *testing.T) {
 	if *reached {
 		t.Error("handler must not run when the role is missing")
 	}
-	if !strings.Contains(w.Body.String(), "AUTH_ROLE_MISSING") {
-		t.Errorf("body = %s, want AUTH_ROLE_MISSING", w.Body.String())
+	if got := envelope(t, w).Code; got != "AUTH_ROLE_MISSING" {
+		t.Errorf("code = %q, want AUTH_ROLE_MISSING", got)
 	}
 }
 
@@ -61,8 +61,14 @@ func TestRequireRoleLevel_ForbiddenBody(t *testing.T) {
 	if w.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403", w.Code)
 	}
-	if !strings.Contains(w.Body.String(), "AUTH_INSUFFICIENT_PRIVILEGES") {
-		t.Errorf("body = %s, want AUTH_INSUFFICIENT_PRIVILEGES", w.Body.String())
+	body := envelope(t, w)
+	if body.Code != "AUTH_INSUFFICIENT_PRIVILEGES" {
+		t.Errorf("code = %q, want AUTH_INSUFFICIENT_PRIVILEGES", body.Code)
+	}
+	// The old body echoed required_level and user_role; the envelope keeps
+	// the role hierarchy out of responses.
+	if strings.Contains(w.Body.String(), "required_level") || strings.Contains(w.Body.String(), "user_role") {
+		t.Errorf("body leaks role details: %s", w.Body.String())
 	}
 }
 

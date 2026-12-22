@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
+	authdomain "github.com/jaman-bala/Gin-Admin/backend/internal/modules/auth/domain"
 	tokenUC "github.com/jaman-bala/Gin-Admin/backend/internal/modules/auth/token"
 	userdomain "github.com/jaman-bala/Gin-Admin/backend/internal/modules/user/domain"
 	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/jwt"
-	appErrors "github.com/jaman-bala/Gin-Admin/backend/pkg/errors"
 
 	"golang.org/x/crypto/bcrypt"
 	"uuid"
@@ -43,7 +43,7 @@ func (r *fakeUserRepo) FindByPhone(_ context.Context, phone string) (*userdomain
 	if u, ok := r.byPhone[phone]; ok {
 		return u, nil
 	}
-	return nil, appErrors.ErrUserNotFound
+	return nil, userdomain.ErrUserNotFound
 }
 
 func (r *fakeUserRepo) GetID(_ context.Context, id uuid.UUID) (*userdomain.User, error) {
@@ -53,11 +53,11 @@ func (r *fakeUserRepo) GetID(_ context.Context, id uuid.UUID) (*userdomain.User,
 	if u, ok := r.byID[id]; ok {
 		return u, nil
 	}
-	return nil, appErrors.ErrUserNotFound
+	return nil, userdomain.ErrUserNotFound
 }
 
 func (r *fakeUserRepo) Create(context.Context, *userdomain.User) error { panic("unused") }
-func (r *fakeUserRepo) GetWithFilters(context.Context, userdomain.FilterParams) ([]*userdomain.User, int, error) {
+func (r *fakeUserRepo) GetWithFilters(context.Context, userdomain.FilterParams) ([]*userdomain.User, int64, error) {
 	panic("unused")
 }
 func (r *fakeUserRepo) Patch(context.Context, *userdomain.User) error { panic("unused") }
@@ -202,10 +202,10 @@ func TestLogin(t *testing.T) {
 	}{
 		{"ok", LoginRequestDTO{Phone: "+996500500500", Password: testPassword}, nil},
 		{"phone is normalized (no plus, spaces, dashes)", LoginRequestDTO{Phone: "996 500-500 500", Password: testPassword}, nil},
-		{"wrong password", LoginRequestDTO{Phone: "+996500500500", Password: "wrong"}, appErrors.ErrInvalidCredentials},
-		{"empty password", LoginRequestDTO{Phone: "+996500500500", Password: ""}, appErrors.ErrInvalidCredentials},
-		{"unknown phone looks like wrong password", LoginRequestDTO{Phone: "+996700000000", Password: testPassword}, appErrors.ErrInvalidCredentials},
-		{"blocked account", LoginRequestDTO{Phone: "+996500500501", Password: testPassword}, appErrors.ErrAccountBlocked},
+		{"wrong password", LoginRequestDTO{Phone: "+996500500500", Password: "wrong"}, authdomain.ErrInvalidCredentials},
+		{"empty password", LoginRequestDTO{Phone: "+996500500500", Password: ""}, authdomain.ErrInvalidCredentials},
+		{"unknown phone looks like wrong password", LoginRequestDTO{Phone: "+996700000000", Password: testPassword}, authdomain.ErrInvalidCredentials},
+		{"blocked account", LoginRequestDTO{Phone: "+996500500501", Password: testPassword}, userdomain.ErrAccountBlocked},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -242,7 +242,7 @@ func TestLogin_BlockedStatusIsReportedBeforePasswordCheck(t *testing.T) {
 	e := newEnv(t, nil, blocked)
 
 	resp, err := e.uc.Login(context.Background(), LoginRequestDTO{Phone: blocked.Phone, Password: "wrong"})
-	if !errors.Is(err, appErrors.ErrAccountBlocked) || resp != nil {
+	if !errors.Is(err, userdomain.ErrAccountBlocked) || resp != nil {
 		t.Fatalf("got %+v, %v; want nil, ErrAccountBlocked", resp, err)
 	}
 }
@@ -256,7 +256,7 @@ func TestLogin_RepositoryFailureIsNotInvalidCredentials(t *testing.T) {
 	if !errors.Is(err, boom) {
 		t.Fatalf("err = %v, want it to wrap the db error", err)
 	}
-	if errors.Is(err, appErrors.ErrInvalidCredentials) {
+	if errors.Is(err, authdomain.ErrInvalidCredentials) {
 		t.Error("a DB outage must surface as 5xx, not as 'wrong password'")
 	}
 }
@@ -285,7 +285,7 @@ func TestRefreshToken_RotatesAndRejectsReplay(t *testing.T) {
 	}
 
 	// Replaying the old refresh token must fail: that is what rotation is for.
-	if _, err := e.uc.RefreshToken(ctx, first.RefreshToken); !errors.Is(err, appErrors.ErrInvalidToken) {
+	if _, err := e.uc.RefreshToken(ctx, first.RefreshToken); !errors.Is(err, authdomain.ErrInvalidToken) {
 		t.Errorf("replayed refresh token: err = %v, want ErrInvalidToken", err)
 	}
 	// The new one keeps working.
@@ -301,26 +301,26 @@ func TestRefreshToken_Rejects(t *testing.T) {
 	pair := login(t, e, u.Phone)
 
 	t.Run("access token is not a refresh token", func(t *testing.T) {
-		if _, err := e.uc.RefreshToken(ctx, pair.AccessToken); !errors.Is(err, appErrors.ErrInvalidToken) {
+		if _, err := e.uc.RefreshToken(ctx, pair.AccessToken); !errors.Is(err, authdomain.ErrInvalidToken) {
 			t.Errorf("err = %v, want ErrInvalidToken", err)
 		}
 	})
 	t.Run("garbage", func(t *testing.T) {
-		if _, err := e.uc.RefreshToken(ctx, "garbage"); !errors.Is(err, appErrors.ErrInvalidToken) {
+		if _, err := e.uc.RefreshToken(ctx, "garbage"); !errors.Is(err, authdomain.ErrInvalidToken) {
 			t.Errorf("err = %v, want ErrInvalidToken", err)
 		}
 	})
 	t.Run("user blocked after login", func(t *testing.T) {
 		u.IsActive = false
 		defer func() { u.IsActive = true }()
-		if _, err := e.uc.RefreshToken(ctx, pair.RefreshToken); !errors.Is(err, appErrors.ErrAccountBlocked) {
+		if _, err := e.uc.RefreshToken(ctx, pair.RefreshToken); !errors.Is(err, userdomain.ErrAccountBlocked) {
 			t.Errorf("err = %v, want ErrAccountBlocked", err)
 		}
 	})
 	t.Run("user deleted after login", func(t *testing.T) {
 		delete(e.users.byID, u.ID)
 		defer func() { e.users.byID[u.ID] = u }()
-		if _, err := e.uc.RefreshToken(ctx, pair.RefreshToken); !errors.Is(err, appErrors.ErrUserNotFound) {
+		if _, err := e.uc.RefreshToken(ctx, pair.RefreshToken); !errors.Is(err, userdomain.ErrUserNotFound) {
 			t.Errorf("err = %v, want ErrUserNotFound", err)
 		}
 	})
@@ -364,10 +364,10 @@ func TestLogout_InvalidatesBothTokens(t *testing.T) {
 	if err := e.uc.Logout(ctx, pair.AccessToken, pair.RefreshToken); err != nil {
 		t.Fatalf("Logout: %v", err)
 	}
-	if _, err := e.uc.GetUserInfoFromToken(ctx, pair.AccessToken); !errors.Is(err, appErrors.ErrInvalidToken) {
+	if _, err := e.uc.GetUserInfoFromToken(ctx, pair.AccessToken); !errors.Is(err, authdomain.ErrInvalidToken) {
 		t.Errorf("access token after logout: err = %v, want ErrInvalidToken", err)
 	}
-	if _, err := e.uc.RefreshToken(ctx, pair.RefreshToken); !errors.Is(err, appErrors.ErrInvalidToken) {
+	if _, err := e.uc.RefreshToken(ctx, pair.RefreshToken); !errors.Is(err, authdomain.ErrInvalidToken) {
 		t.Errorf("refresh token after logout: err = %v, want ErrInvalidToken", err)
 	}
 }
@@ -413,10 +413,10 @@ func TestLogout_Rejects(t *testing.T) {
 	e := newEnv(t, nil, u)
 	pair := login(t, e, u.Phone)
 
-	if err := e.uc.Logout(ctx, pair.RefreshToken, ""); !errors.Is(err, appErrors.ErrInvalidToken) {
+	if err := e.uc.Logout(ctx, pair.RefreshToken, ""); !errors.Is(err, authdomain.ErrInvalidToken) {
 		t.Errorf("refresh token used as access: err = %v, want ErrInvalidToken", err)
 	}
-	if err := e.uc.Logout(ctx, "garbage", ""); !errors.Is(err, appErrors.ErrInvalidToken) {
+	if err := e.uc.Logout(ctx, "garbage", ""); !errors.Is(err, authdomain.ErrInvalidToken) {
 		t.Errorf("garbage: err = %v, want ErrInvalidToken", err)
 	}
 }
@@ -437,10 +437,10 @@ func TestGetUserInfoFromToken(t *testing.T) {
 		t.Errorf("unexpected user %+v", got)
 	}
 
-	if _, err := e.uc.GetUserInfoFromToken(ctx, pair.RefreshToken); !errors.Is(err, appErrors.ErrInvalidToken) {
+	if _, err := e.uc.GetUserInfoFromToken(ctx, pair.RefreshToken); !errors.Is(err, authdomain.ErrInvalidToken) {
 		t.Errorf("a refresh token must not authenticate API calls: err = %v", err)
 	}
-	if _, err := e.uc.GetUserInfoFromToken(ctx, ""); !errors.Is(err, appErrors.ErrInvalidToken) {
+	if _, err := e.uc.GetUserInfoFromToken(ctx, ""); !errors.Is(err, authdomain.ErrInvalidToken) {
 		t.Errorf("empty token: err = %v, want ErrInvalidToken", err)
 	}
 }

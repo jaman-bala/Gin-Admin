@@ -1,14 +1,14 @@
 package middleware
 
 import (
+	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/httpx"
+
 	"github.com/gin-gonic/gin"
 	"uuid"
 )
 
-const (
-	RequestIDHeader = "X-Request-ID"
-	RequestIDKey    = "request_id"
-)
+// RequestIDHeader carries the request id in both directions.
+const RequestIDHeader = "X-Request-ID"
 
 const maxRequestIDLen = 64
 
@@ -32,8 +32,11 @@ func validRequestID(id string) bool {
 	return true
 }
 
-// RequestIDMiddleware generates a unique request ID for each request and adds it to the context.
-// A client-supplied ID is reused only if it passes validRequestID; otherwise a new one is generated.
+// RequestIDMiddleware generates a unique request ID for each request and adds
+// it to the context (httpx.CtxRequestID) and the response header. A
+// client-supplied ID is reused only if it passes validRequestID; otherwise a
+// new one is generated. It must run first so every later error response
+// (including 404/405/panics) can carry the id.
 func RequestIDMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		requestID := c.GetHeader(RequestIDHeader)
@@ -41,7 +44,7 @@ func RequestIDMiddleware() gin.HandlerFunc {
 			requestID = uuid.NewV7().String()
 		}
 
-		c.Set(RequestIDKey, requestID)
+		c.Set(httpx.CtxRequestID, requestID)
 		c.Header(RequestIDHeader, requestID)
 
 		c.Next()

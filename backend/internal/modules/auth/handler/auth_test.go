@@ -8,13 +8,13 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
+	authdomain "github.com/jaman-bala/Gin-Admin/backend/internal/modules/auth/domain"
 	authusecase "github.com/jaman-bala/Gin-Admin/backend/internal/modules/auth/usecase"
+	userdomain "github.com/jaman-bala/Gin-Admin/backend/internal/modules/user/domain"
 	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/httpx"
 	appValidator "github.com/jaman-bala/Gin-Admin/backend/internal/platform/validator"
-	appErrors "github.com/jaman-bala/Gin-Admin/backend/pkg/errors"
 
 	"github.com/gin-gonic/gin"
 )
@@ -78,21 +78,42 @@ func jsonField(t *testing.T, w *httptest.ResponseRecorder, key string) string {
 	return s
 }
 
+// envelope decodes an error response; it fails the test if the body is not
+// the standard {"error": {...}} shape.
+func envelope(t *testing.T, w *httptest.ResponseRecorder) httpx.ErrorBody {
+	t.Helper()
+	var resp httpx.ErrorResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil || resp.Error.Code == "" || resp.Error.Message == "" {
+		t.Fatalf("not an error envelope (%v): %s", err, w.Body.String())
+	}
+	return resp.Error
+}
+
+func detailFields(b httpx.ErrorBody) map[string]string {
+	out := map[string]string{}
+	for _, d := range b.Details {
+		out[d.Field] = d.Code
+	}
+	return out
+}
+
 // --- Login: request validation ------------------------------------------
 
 func TestLogin_RejectsInvalidBodyBeforeCallingUseCase(t *testing.T) {
 	tests := []struct {
-		name string
-		body string
+		name       string
+		body       string
+		wantCode   string
+		wantFields map[string]string // JSON field -> detail code
 	}{
-		{"empty body", ``},
-		{"malformed json", `{"phone": `},
-		{"empty object", `{}`},
-		{"missing password", `{"phone":"+996500500500"}`},
-		{"missing phone", `{"password":"Password123"}`},
-		{"phone not e164", `{"phone":"not-a-phone","password":"Password123"}`},
-		{"phone too short", `{"phone":"+99650","password":"Password123"}`},
-		{"wrong field types", `{"phone":123,"password":true}`},
+		{"empty body", ``, "INVALID_JSON", nil},
+		{"malformed json", `{"phone": `, "INVALID_JSON", nil},
+		{"empty object", `{}`, "VALIDATION_FAILED", map[string]string{"phone": "required", "password": "required"}},
+		{"missing password", `{"phone":"+996500500500"}`, "VALIDATION_FAILED", map[string]string{"password": "required"}},
+		{"missing phone", `{"password":"Password123"}`, "VALIDATION_FAILED", map[string]string{"phone": "required"}},
+		{"phone not e164", `{"phone":"not-a-phone","password":"Password123"}`, "VALIDATION_FAILED", map[string]string{"phone": "e164"}},
+		{"phone too short", `{"phone":"+99650","password":"Password123"}`, "VALIDATION_FAILED", map[string]string{"phone": "e164"}},
+		{"wrong field types", `{"phone":123,"password":true}`, "VALIDATION_FAILED", map[string]string{"phone": "type"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -105,8 +126,18 @@ func TestLogin_RejectsInvalidBodyBeforeCallingUseCase(t *testing.T) {
 			if stub.calls != 0 {
 				t.Error("use case must not be called with an invalid request")
 			}
-			if jsonField(t, w, "error") == "" {
-				t.Errorf("body must carry an error message: %s", w.Body.String())
+			body := envelope(t, w)
+			if body.Code != tc.wantCode {
+				t.Errorf("code = %q, want %q", body.Code, tc.wantCode)
+			}
+			got := detailFields(body)
+			for field, code := range tc.wantFields {
+				if got[field] != code {
+					t.Errorf("detail for %q = %q, want %q (details %+v)", field, got[field], code, body.Details)
+				}
+			}
+			if len(tc.wantFields) == 0 && len(body.Details) != 0 {
+				t.Errorf("unexpected details %+v", body.Details)
 			}
 		})
 	}
@@ -140,7 +171,7 @@ func TestLogin_MapsUseCaseResults(t *testing.T) {
 			if req.Phone != "+996500500500" || req.Password != "Password123" {
 				t.Errorf("use case got %+v", req)
 			}
-			return &authusecase.LoginResponseDTO{AccessToken: "a", RefreshToken: "r", Message: "ok"}, nil
+			return &authusecase.LoginResponseDTO{AccessToken: "a", RefreshToken: "r"}, nil
 		}}
 		w := post(newRouter(NewAuthHandler(stub)), "/login", body, nil)
 
@@ -150,17 +181,24 @@ func TestLogin_MapsUseCaseResults(t *testing.T) {
 		if jsonField(t, w, "access_token") != "a" || jsonField(t, w, "refresh_token") != "r" {
 			t.Errorf("unexpected body %s", w.Body.String())
 		}
+		var m map[string]any
+		_ = json.Unmarshal(w.Body.Bytes(), &m)
+		if _, ok := m["message"]; ok {
+			t.Errorf("login response must not carry a message field: %s", w.Body.String())
+		}
 	})
 
 	tests := []struct {
-		name string
-		err  error
-		want int
+		name     string
+		err      error
+		want     int
+		wantCode string
 	}{
-		{"wrong credentials", appErrors.ErrInvalidCredentials, http.StatusUnauthorized},
-		{"blocked", appErrors.ErrAccountBlocked, http.StatusForbidden},
-		{"wrapped sentinel is still mapped", fmt.Errorf("login: %w", appErrors.ErrInvalidCredentials), http.StatusUnauthorized},
-		{"unexpected error", errors.New("pq: connection reset"), http.StatusInternalServerError},
+		{"wrong credentials", authdomain.ErrInvalidCredentials, http.StatusUnauthorized, "INVALID_CREDENTIALS"},
+		{"blocked", userdomain.ErrAccountBlocked, http.StatusForbidden, "ACCOUNT_BLOCKED"},
+		{"throttled account", authdomain.ErrTooManyAttempts, http.StatusTooManyRequests, "TOO_MANY_ATTEMPTS"},
+		{"wrapped sentinel is still mapped", fmt.Errorf("login: %w", authdomain.ErrInvalidCredentials), http.StatusUnauthorized, "INVALID_CREDENTIALS"},
+		{"unexpected error", errors.New("pq: connection reset"), http.StatusInternalServerError, "INTERNAL_ERROR"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -169,6 +207,9 @@ func TestLogin_MapsUseCaseResults(t *testing.T) {
 
 			if w.Code != tc.want {
 				t.Fatalf("status = %d, want %d", w.Code, tc.want)
+			}
+			if got := envelope(t, w).Code; got != tc.wantCode {
+				t.Errorf("code = %q, want %q", got, tc.wantCode)
 			}
 		})
 	}
@@ -182,6 +223,9 @@ func TestRefresh(t *testing.T) {
 		w := post(newRouter(NewAuthHandler(stub)), "/refresh", `{`, nil)
 		if w.Code != http.StatusBadRequest || stub.calls != 0 {
 			t.Errorf("status = %d calls = %d, want 400 and 0", w.Code, stub.calls)
+		}
+		if got := envelope(t, w).Code; got != "INVALID_JSON" {
+			t.Errorf("code = %q, want INVALID_JSON", got)
 		}
 	})
 	t.Run("success forwards the token", func(t *testing.T) {
@@ -197,14 +241,14 @@ func TestRefresh(t *testing.T) {
 		}
 	})
 	t.Run("invalid token is 401", func(t *testing.T) {
-		stub := &stubAuth{refresh: func(string) (*authusecase.TokenResponseDTO, error) { return nil, appErrors.ErrInvalidToken }}
+		stub := &stubAuth{refresh: func(string) (*authusecase.TokenResponseDTO, error) { return nil, authdomain.ErrInvalidToken }}
 		w := post(newRouter(NewAuthHandler(stub)), "/refresh", `{"refresh_token":"x"}`, nil)
-		if w.Code != http.StatusUnauthorized {
-			t.Errorf("status = %d, want 401", w.Code)
+		if w.Code != http.StatusUnauthorized || envelope(t, w).Code != "INVALID_TOKEN" {
+			t.Errorf("status = %d body = %s, want 401 INVALID_TOKEN", w.Code, w.Body.String())
 		}
 	})
 	t.Run("blocked user is 403", func(t *testing.T) {
-		stub := &stubAuth{refresh: func(string) (*authusecase.TokenResponseDTO, error) { return nil, appErrors.ErrAccountBlocked }}
+		stub := &stubAuth{refresh: func(string) (*authusecase.TokenResponseDTO, error) { return nil, userdomain.ErrAccountBlocked }}
 		w := post(newRouter(NewAuthHandler(stub)), "/refresh", `{"refresh_token":"x"}`, nil)
 		if w.Code != http.StatusForbidden {
 			t.Errorf("status = %d, want 403", w.Code)
@@ -221,6 +265,9 @@ func TestLogout(t *testing.T) {
 		if w.Code != http.StatusUnauthorized || stub.calls != 0 {
 			t.Errorf("status = %d calls = %d, want 401 and 0", w.Code, stub.calls)
 		}
+		if got := envelope(t, w).Code; got != "AUTH_TOKEN_MISSING" {
+			t.Errorf("code = %q, want AUTH_TOKEN_MISSING", got)
+		}
 	})
 	t.Run("success with optional refresh token", func(t *testing.T) {
 		stub := &stubAuth{logout: func(access, refresh string) error {
@@ -231,8 +278,8 @@ func TestLogout(t *testing.T) {
 		}}
 		w := post(newRouter(NewAuthHandler(stub)), "/logout", `{"refresh_token":"ref"}`,
 			map[string]string{"Authorization": "Bearer acc"})
-		if w.Code != http.StatusOK {
-			t.Errorf("status = %d, want 200", w.Code)
+		if w.Code != http.StatusNoContent || w.Body.Len() != 0 {
+			t.Errorf("status = %d body = %q, want 204 and no body", w.Code, w.Body.String())
 		}
 	})
 	t.Run("success without body", func(t *testing.T) {
@@ -243,70 +290,15 @@ func TestLogout(t *testing.T) {
 			return nil
 		}}
 		w := post(newRouter(NewAuthHandler(stub)), "/logout", ``, map[string]string{"Authorization": "Bearer acc"})
-		if w.Code != http.StatusOK {
-			t.Errorf("status = %d, want 200", w.Code)
+		if w.Code != http.StatusNoContent {
+			t.Errorf("status = %d, want 204", w.Code)
 		}
 	})
 	t.Run("invalid token is 401", func(t *testing.T) {
-		stub := &stubAuth{logout: func(string, string) error { return appErrors.ErrInvalidToken }}
+		stub := &stubAuth{logout: func(string, string) error { return authdomain.ErrInvalidToken }}
 		w := post(newRouter(NewAuthHandler(stub)), "/logout", ``, map[string]string{"Authorization": "Bearer bad"})
-		if w.Code != http.StatusUnauthorized {
-			t.Errorf("status = %d, want 401", w.Code)
+		if w.Code != http.StatusUnauthorized || envelope(t, w).Code != "INVALID_TOKEN" {
+			t.Errorf("status = %d body = %s, want 401 INVALID_TOKEN", w.Code, w.Body.String())
 		}
 	})
-}
-
-// --- httpx.RespondError --------------------------------------------------
-
-func TestRespondError_StatusMapping(t *testing.T) {
-	tests := []struct {
-		err  error
-		want int
-	}{
-		{appErrors.ErrUserNotFound, http.StatusNotFound},
-		{appErrors.ErrConflict, http.StatusConflict},
-		{appErrors.ErrPhoneAlreadyExists, http.StatusConflict},
-		{appErrors.ErrStaleWrite, http.StatusConflict},
-		{appErrors.ErrInvalidCredentials, http.StatusUnauthorized},
-		{appErrors.ErrInvalidToken, http.StatusUnauthorized},
-		{appErrors.ErrAccountBlocked, http.StatusForbidden},
-		{appErrors.ErrForbiddenRole, http.StatusForbidden},
-		{appErrors.ErrLastSuperuser, http.StatusConflict},
-		{appErrors.ErrTooManyAttempts, http.StatusTooManyRequests},
-		{appErrors.ErrInvalidUUID, http.StatusBadRequest},
-		{appErrors.ErrInvalidPatchField, http.StatusBadRequest},
-		{fmt.Errorf("ctx: %w", appErrors.ErrUserNotFound), http.StatusNotFound},
-		{errors.New("anything else"), http.StatusInternalServerError},
-	}
-	for _, tc := range tests {
-		t.Run(tc.err.Error(), func(t *testing.T) {
-			w := httptest.NewRecorder()
-			c, _ := gin.CreateTestContext(w)
-			c.Request = httptest.NewRequest(http.MethodGet, "/x", nil)
-
-			httpx.RespondError(c, tc.err)
-
-			if w.Code != tc.want {
-				t.Errorf("status = %d, want %d", w.Code, tc.want)
-			}
-		})
-	}
-}
-
-func TestRespondError_InternalErrorsAreNotExposed(t *testing.T) {
-	w := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest(http.MethodGet, "/x", nil)
-
-	httpx.RespondError(c, errors.New(`pq: password authentication failed for user "gin_admin" at 10.0.0.7`))
-
-	body := w.Body.String()
-	for _, leak := range []string{"pq:", "gin_admin", "10.0.0.7"} {
-		if strings.Contains(body, leak) {
-			t.Errorf("500 response leaks %q: %s", leak, body)
-		}
-	}
-	if jsonField(t, w, "error") != "internal server error" {
-		t.Errorf("body = %s", body)
-	}
 }

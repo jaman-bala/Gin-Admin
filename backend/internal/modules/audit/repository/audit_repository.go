@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	auditdomain "github.com/jaman-bala/Gin-Admin/backend/internal/modules/audit/domain"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/paging"
 	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/postgres"
 	"time"
 
@@ -68,6 +69,17 @@ func fromAuditLogEntity(e *auditdomain.AuditLog) *AuditLogDB {
 	}
 }
 
+// auditSortColumns whitelists the API sort fields. Only these strings ever
+// reach ORDER BY.
+var auditSortColumns = map[string]string{"created_at": "created_at"}
+
+const (
+	auditDefaultOrder = "created_at DESC"
+	// id is SERIAL: unique and insertion-ordered, a stable tie-breaker for
+	// entries flushed in the same batch with equal timestamps.
+	auditTieBreaker = "id DESC"
+)
+
 type auditRepository struct {
 	postgres.Base
 }
@@ -115,7 +127,7 @@ func (r *auditRepository) GetAll(ctx context.Context) ([]auditdomain.AuditLog, e
 	return postgres.MapSlice(logsDB, (*AuditLogDB).ToEntity), nil
 }
 
-func (r *auditRepository) GetAllPaginated(ctx context.Context, page, limit int, entityID *uuid.UUID) ([]auditdomain.AuditLog, int64, error) {
+func (r *auditRepository) GetAllPaginated(ctx context.Context, q paging.Query, entityID *uuid.UUID) ([]auditdomain.AuditLog, int64, error) {
 	where := ""
 	var args []any
 	if entityID != nil {
@@ -123,7 +135,8 @@ func (r *auditRepository) GetAllPaginated(ctx context.Context, page, limit int, 
 		args = append(args, *entityID)
 	}
 
-	logsDB, total, err := r.SelectPage[AuditLogDB](ctx, "audit_logs", where, "created_at DESC", page, limit, args...)
+	orderBy := postgres.OrderBy(q.Sort, auditSortColumns, auditDefaultOrder, auditTieBreaker)
+	logsDB, total, err := r.SelectPage[AuditLogDB](ctx, "audit_logs", where, orderBy, q.Page, q.Limit, args...)
 	if err != nil {
 		return nil, 0, err
 	}

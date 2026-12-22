@@ -8,7 +8,7 @@ import (
 )
 
 // Role defines the role of a user.
-type Role string
+type Role string // @name Role
 
 const (
 	RoleSuperuser Role = "superuser"

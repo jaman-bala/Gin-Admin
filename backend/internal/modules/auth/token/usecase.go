@@ -3,8 +3,8 @@ package token
 import (
 	"context"
 	"fmt"
+	authdomain "github.com/jaman-bala/Gin-Admin/backend/internal/modules/auth/domain"
 	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/jwt"
-	appErrors "github.com/jaman-bala/Gin-Admin/backend/pkg/errors"
 	"time"
 
 	jwtlib "github.com/golang-jwt/jwt/v5"
@@ -74,11 +74,11 @@ func jtiFromToken(tokenString string) (string, error) {
 
 func (uc *usecase) BlacklistToken(ctx context.Context, tokenString string, expiry time.Time) error {
 	if tokenString == "" {
-		return appErrors.ErrInvalidToken
+		return authdomain.ErrInvalidToken
 	}
 	jti, err := jtiFromToken(tokenString)
 	if err != nil {
-		return fmt.Errorf("%w: %v", appErrors.ErrInvalidToken, err)
+		return fmt.Errorf("%w: %v", authdomain.ErrInvalidToken, err)
 	}
 	ttl := time.Until(expiry)
 	if ttl <= 0 {
@@ -102,17 +102,17 @@ func (uc *usecase) IsTokenBlacklisted(ctx context.Context, tokenString string) (
 
 func (uc *usecase) GetTokenInfo(ctx context.Context, tokenString string) (*jwt.TokenInfo, error) {
 	if tokenString == "" {
-		return nil, appErrors.ErrInvalidToken
+		return nil, authdomain.ErrInvalidToken
 	}
 
 	token, err := uc.jwt.ParseToken(tokenString)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", appErrors.ErrInvalidToken, err)
+		return nil, fmt.Errorf("%w: %v", authdomain.ErrInvalidToken, err)
 	}
 
 	claims, ok := token.Claims.(jwtlib.MapClaims)
 	if !ok {
-		return nil, appErrors.ErrInvalidToken
+		return nil, authdomain.ErrInvalidToken
 	}
 
 	getStr := func(key string) string {
@@ -136,7 +136,7 @@ func (uc *usecase) GetTokenInfo(ctx context.Context, tokenString string) (*jwt.T
 
 	jti := getStr("jti")
 	if jti == "" {
-		return nil, appErrors.ErrInvalidToken
+		return nil, authdomain.ErrInvalidToken
 	}
 
 	// Use JTI directly — token is already fully parsed above, no second parse needed.
@@ -145,7 +145,7 @@ func (uc *usecase) GetTokenInfo(ctx context.Context, tokenString string) (*jwt.T
 		return nil, fmt.Errorf("failed to check blacklist status: %w", err)
 	}
 	if isBlacklisted {
-		return nil, appErrors.ErrInvalidToken
+		return nil, authdomain.ErrInvalidToken
 	}
 
 	return &jwt.TokenInfo{

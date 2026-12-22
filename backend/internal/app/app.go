@@ -5,7 +5,10 @@ package app
 
 import (
 	"context"
+	"io"
+	"log/slog"
 	netpprof "net/http/pprof"
+	"runtime/debug"
 	"strings"
 
 	"github.com/jaman-bala/Gin-Admin/backend/internal/modules/analytics"
@@ -13,6 +16,7 @@ import (
 	"github.com/jaman-bala/Gin-Admin/backend/internal/modules/auth"
 	"github.com/jaman-bala/Gin-Admin/backend/internal/modules/file"
 	"github.com/jaman-bala/Gin-Admin/backend/internal/modules/user"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/apperr"
 	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/config"
 	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/httpx"
 	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/httpx/middleware"
@@ -84,11 +88,48 @@ func buildModules(db *sqlx.DB, cfg *config.Config) *modules {
 	}
 }
 
+// newEngine creates the Gin engine with the API-wide error behaviour, so every
+// response that is not produced by a handler still uses the error envelope:
+// unknown route -> 404 ROUTE_NOT_FOUND, known route with another method ->
+// 405 METHOD_NOT_ALLOWED, panic -> 500 INTERNAL_ERROR. RequestID runs first so
+// all of these (and the access log) carry the request id. Kept free of
+// infrastructure so it can be tested without Redis or a database.
+func newEngine() *gin.Engine {
+	server := gin.New()
+	// Without this Gin answers a wrong method with 404, which hides that the
+	// route exists and confuses clients.
+	server.HandleMethodNotAllowed = true
+
+	server.Use(middleware.RequestIDMiddleware())
+	server.Use(gin.Logger())
+	// The writer is discarded because recoverPanic logs through slog (JSON in
+	// production) with the request id; Gin's own text dump would duplicate it.
+	server.Use(gin.CustomRecoveryWithWriter(io.Discard, recoverPanic))
+
+	server.NoRoute(func(c *gin.Context) { httpx.RespondError(c, apperr.ErrRouteNotFound) })
+	server.NoMethod(func(c *gin.Context) { httpx.RespondError(c, apperr.ErrMethodNotAllowed) })
+	return server
+}
+
+// recoverPanic logs a recovered handler panic and answers the generic
+// INTERNAL_ERROR envelope: the panic value may contain anything (SQL, tokens),
+// so it never reaches the client.
+func recoverPanic(c *gin.Context, rec any) {
+	slog.Error("panic recovered",
+		"panic", rec,
+		"path", c.Request.URL.Path,
+		"method", c.Request.Method,
+		"request_id", httpx.RequestID(c),
+		"stack", string(debug.Stack()),
+	)
+	httpx.RespondError(c, apperr.ErrInternal)
+}
+
 // New initializes the Gin engine, wires all dependencies, and registers
 // routes. The returned shutdown function flushes background workers (audit
 // recorder) and must be called after the HTTP server has stopped.
 func New(db *sqlx.DB, cfg *config.Config) (*gin.Engine, func(context.Context) error) {
-	server := gin.Default()
+	server := newEngine()
 
 	// No reverse proxy in front of this service by default, so no X-Forwarded-*
 	// header should be trusted — otherwise c.ClientIP() (used by the login
@@ -99,7 +140,6 @@ func New(db *sqlx.DB, cfg *config.Config) (*gin.Engine, func(context.Context) er
 		panic("invalid TRUSTED_PROXIES: " + err.Error())
 	}
 
-	server.Use(middleware.RequestIDMiddleware())
 	server.Use(middleware.MetricsMiddleware())
 	server.Use(cors.New(cors.Config{
 		AllowOrigins:     cfg.Server.CORSOrigins,

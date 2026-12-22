@@ -7,6 +7,7 @@ import (
 	"time"
 
 	auditdomain "github.com/jaman-bala/Gin-Admin/backend/internal/modules/audit/domain"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/paging"
 
 	"github.com/jmoiron/sqlx"
 	goose "github.com/pressly/goose/v3"
@@ -133,7 +134,7 @@ func TestAuditRead_NullUserIDMapsToNil(t *testing.T) {
 	}
 
 	// Page through everything; the listing must not error on the NULL row.
-	logs, _, err := repo.GetAllPaginated(context.Background(), 1, 100, nil)
+	logs, _, err := repo.GetAllPaginated(context.Background(), paging.Query{Page: 1, Limit: 100}, nil)
 	if err != nil {
 		t.Fatalf("GetAllPaginated with a NULL user_id row present: %v", err)
 	}

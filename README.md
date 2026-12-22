@@ -85,6 +85,7 @@ See [`backend/README.md`](backend/README.md) and [`frontend/README.md`](frontend
 
 ## Guidelines
 
+- [API conventions: errors, validation, lists](docs/guidelines/api.md)
 - [Security checklist](docs/guidelines/security.md)
 - [Database: indexes & transactions](docs/guidelines/database.md)
 - [Redis caching](docs/guidelines/caching.md)
@@ -103,7 +104,7 @@ frontend/     pnpm workspace
     api-spec/         OpenAPI spec source
 deploy/       Docker Swarm stack file
 docs/screen/       UI screenshots
-docs/guidelines/   Security / database / caching guidelines
+docs/guidelines/   API / security / database / caching guidelines
 ```
 
 ## License

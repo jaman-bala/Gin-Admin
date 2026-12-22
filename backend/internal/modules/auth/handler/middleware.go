@@ -1,9 +1,9 @@
 package handler
 
 import (
+	authdomain "github.com/jaman-bala/Gin-Admin/backend/internal/modules/auth/domain"
 	authusecase "github.com/jaman-bala/Gin-Admin/backend/internal/modules/auth/usecase"
 	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/httpx"
-	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -26,11 +26,7 @@ func AuthMiddleware(authUseCase authusecase.UseCase) gin.HandlerFunc {
 		}
 
 		if tokenString == "" {
-			c.JSON(http.StatusUnauthorized, gin.H{
-				"error": "Missing authorization token",
-				"code":  "AUTH_TOKEN_MISSING",
-			})
-			c.Abort()
+			httpx.RespondError(c, authdomain.ErrTokenMissing)
 			return
 		}
 
@@ -38,11 +34,7 @@ func AuthMiddleware(authUseCase authusecase.UseCase) gin.HandlerFunc {
 		if err != nil {
 			// Do not echo err.Error() to the client — it may contain
 			// infrastructure details (Redis, parser internals).
-			c.JSON(http.StatusUnauthorized, gin.H{
-				"error": "Invalid or expired token",
-				"code":  "AUTH_TOKEN_INVALID",
-			})
-			c.Abort()
+			httpx.RespondError(c, authdomain.ErrTokenInvalid)
 			return
 		}
 

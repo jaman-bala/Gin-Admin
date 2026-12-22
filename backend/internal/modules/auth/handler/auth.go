@@ -1,6 +1,7 @@
 package handler
 
 import (
+	authdomain "github.com/jaman-bala/Gin-Admin/backend/internal/modules/auth/domain"
 	authusecase "github.com/jaman-bala/Gin-Admin/backend/internal/modules/auth/usecase"
 	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/httpx"
 	"net/http"
@@ -26,12 +27,15 @@ func NewAuthHandler(usecase authusecase.UseCase) *AuthHandler {
 // @Produce json
 // @Param login body usecase.LoginRequestDTO true "Login credentials"
 // @Success 200 {object} usecase.LoginResponseDTO
-// @Failure 401 {object} map[string]string
+// @Failure 400 {object} httpx.ErrorResponse "INVALID_JSON / VALIDATION_FAILED"
+// @Failure 401 {object} httpx.ErrorResponse "INVALID_CREDENTIALS"
+// @Failure 403 {object} httpx.ErrorResponse "ACCOUNT_BLOCKED"
+// @Failure 413 {object} httpx.ErrorResponse "REQUEST_TOO_LARGE"
+// @Failure 429 {object} httpx.ErrorResponse "TOO_MANY_ATTEMPTS (per account) / RATE_LIMIT_EXCEEDED (per IP, with Retry-After)"
 // @Router /api/v1/auth/login [post]
 func (h *AuthHandler) Login(c *gin.Context) {
 	var req authusecase.LoginRequestDTO
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	if !httpx.BindJSON(c, &req) {
 		return
 	}
 
@@ -45,18 +49,21 @@ func (h *AuthHandler) Login(c *gin.Context) {
 
 // Refresh godoc
 // @Summary Refresh access token
+// @Description Rotates the pair: the submitted refresh token is revoked.
 // @ID authRefresh
 // @Tags auth
 // @Accept json
 // @Produce json
 // @Param body body usecase.RefreshTokenRequest true "Refresh token"
-// @Success 200 {object} usecase.LoginResponseDTO
-// @Failure 401 {object} map[string]string
+// @Success 200 {object} usecase.TokenResponseDTO
+// @Failure 400 {object} httpx.ErrorResponse "INVALID_JSON / VALIDATION_FAILED"
+// @Failure 401 {object} httpx.ErrorResponse "INVALID_TOKEN"
+// @Failure 403 {object} httpx.ErrorResponse "ACCOUNT_BLOCKED"
+// @Failure 404 {object} httpx.ErrorResponse "USER_NOT_FOUND"
 // @Router /api/v1/auth/refresh [post]
 func (h *AuthHandler) Refresh(c *gin.Context) {
 	var req authusecase.RefreshTokenRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	if !httpx.BindJSON(c, &req) {
 		return
 	}
 	resp, err := h.usecase.RefreshToken(c.Request.Context(), req.RefreshToken)
@@ -69,17 +76,20 @@ func (h *AuthHandler) Refresh(c *gin.Context) {
 
 // Logout godoc
 // @Summary Logout user
+// @Description Revokes the bearer access token and, best effort, the optional refresh token.
 // @ID authLogout
 // @Tags auth
 // @Accept json
+// @Produce json
 // @Security BearerAuth
 // @Param body body usecase.LogoutRequestDTO false "Optional refresh token to invalidate"
-// @Success 200 {object} map[string]string
+// @Success 204 "No Content"
+// @Failure 401 {object} httpx.ErrorResponse "AUTH_TOKEN_MISSING / INVALID_TOKEN"
 // @Router /api/v1/auth/logout [post]
 func (h *AuthHandler) Logout(c *gin.Context) {
 	accessToken := strings.TrimPrefix(c.GetHeader("Authorization"), "Bearer ")
 	if accessToken == "" {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "missing authorization token"})
+		httpx.RespondError(c, authdomain.ErrTokenMissing)
 		return
 	}
 
@@ -90,5 +100,5 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 		httpx.RespondError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"message": "Logged out"})
+	c.Status(http.StatusNoContent)
 }

@@ -6,8 +6,10 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"uuid"
 )
+
+// auditSortFields are the API fields GET /audit accepts in ?sort=.
+var auditSortFields = []string{"created_at"}
 
 // AuditHandler handles audit log HTTP requests.
 type AuditHandler struct {
@@ -22,29 +24,33 @@ func NewAuditHandler(usecase auditusecase.UseCase) *AuditHandler {
 }
 
 // GetAllLogs godoc
-// @Summary Get all user actions
+// @Summary List audit log entries (paginated)
 // @ID getAuditLogs
 // @Tags audit
 // @Security BearerAuth
 // @Produce json
-// @Param page query int false "Page number" default(1)
-// @Param limit query int false "Items per page" default(10)
-// @Param entity_id query string false "Filter by entity ID"
+// @Param page query int false "Page number (>= 1)" default(1) minimum(1)
+// @Param limit query int false "Items per page (1..100)" default(10) minimum(1) maximum(100)
+// @Param sort query string false "Allowed: created_at, '-' prefix = descending. Default: -created_at" example(-created_at)
+// @Param entity_id query string false "Filter by entity ID" format(uuid)
 // @Success 200 {object} usecase.AuditLogListResponse
+// @Failure 400 {object} httpx.ErrorResponse "VALIDATION_FAILED (bad page, limit, sort or entity_id)"
+// @Failure 401 {object} httpx.ErrorResponse "AUTH_TOKEN_MISSING / AUTH_TOKEN_INVALID"
+// @Failure 403 {object} httpx.ErrorResponse "AUTH_INSUFFICIENT_PRIVILEGES"
 // @Router /api/v1/audit [get]
 func (h *AuditHandler) GetAllLogs(c *gin.Context) {
-	ctx := c.Request.Context()
-
-	page, limit := httpx.ParsePagination(c)
-
-	var entityID *uuid.UUID
-	if eID := c.Query("entity_id"); eID != "" {
-		if parsedID, err := uuid.Parse(eID); err == nil {
-			entityID = &parsedID
-		}
+	q, err := httpx.ParseListQuery(c, auditSortFields...)
+	if err != nil {
+		httpx.RespondError(c, err)
+		return
+	}
+	entityID, err := httpx.QueryUUID(c, "entity_id")
+	if err != nil {
+		httpx.RespondError(c, err)
+		return
 	}
 
-	result, err := h.usecase.GetAll(ctx, page, limit, entityID)
+	result, err := h.usecase.GetAll(c.Request.Context(), q, entityID)
 	if err != nil {
 		httpx.RespondError(c, err)
 		return

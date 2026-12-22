@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	auditdomain "github.com/jaman-bala/Gin-Admin/backend/internal/modules/audit/domain"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/paging"
 
 	"uuid"
 )
@@ -18,8 +19,8 @@ func NewUseCase(repo auditdomain.Repository) UseCase {
 	}
 }
 
-func (uc *usecase) GetAll(ctx context.Context, page, limit int, entityID *uuid.UUID) (AuditLogListResponse, error) {
-	logs, total, err := uc.repo.GetAllPaginated(ctx, page, limit, entityID)
+func (uc *usecase) GetAll(ctx context.Context, q paging.Query, entityID *uuid.UUID) (AuditLogListResponse, error) {
+	logs, total, err := uc.repo.GetAllPaginated(ctx, q, entityID)
 	if err != nil {
 		return AuditLogListResponse{}, err
 	}
@@ -32,10 +33,10 @@ func (uc *usecase) GetAll(ctx context.Context, page, limit int, entityID *uuid.U
 	}
 
 	return AuditLogListResponse{
-		Logs:  dtos,
+		Items: dtos,
 		Total: total,
-		Page:  page,
-		Limit: limit,
+		Page:  q.Page,
+		Limit: q.Limit,
 	}, nil
 }
 

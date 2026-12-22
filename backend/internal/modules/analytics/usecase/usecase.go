@@ -10,7 +10,12 @@ import (
 )
 
 const (
-	userStatsCacheKey = "cache:analytics:user_stats"
+	// The "v2" segment versions the cached JSON shape: UserStats gained
+	// snake_case JSON tags (it used to serialize as Total, NewThisMonth, ...).
+	// encoding/json matches keys case-insensitively, so an old entry would
+	// silently decode with new_this_month = 0; a new key makes old entries
+	// unreachable instead. Bump it again on the next shape change.
+	userStatsCacheKey = "cache:v2:analytics:user_stats"
 	// GetUserStats runs a full-table COUNT(*) FILTER aggregate; a dashboard
 	// showing numbers up to this old is an acceptable trade for not scanning
 	// the whole users table on every page load/refresh.

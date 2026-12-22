@@ -6,10 +6,10 @@ import (
 	"fmt"
 	filedomain "github.com/jaman-bala/Gin-Admin/backend/internal/modules/file/domain"
 	userdomain "github.com/jaman-bala/Gin-Admin/backend/internal/modules/user/domain"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/apperr"
 	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/hash"
 	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/phone"
 	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/tx"
-	"github.com/jaman-bala/Gin-Admin/backend/pkg/errors"
 	"log/slog"
 	"time"
 
@@ -17,7 +17,12 @@ import (
 )
 
 const (
-	userListCacheKeyPrefix = "cache:users:list"
+	// The "v2" segment versions the cached JSON shape: the list response
+	// moved from {users, total int} to {items, total int64}. A new prefix
+	// guarantees entries written by the old code are never decoded into the
+	// new struct (they would come back with empty items). Bump it again on the
+	// next shape change.
+	userListCacheKeyPrefix = "cache:v2:users:list"
 	userListVersionKey     = "cache:users:list:version"
 	// userListCacheTTL is a backstop, not the primary invalidation path:
 	// every mutation bumps userListVersionKey, which changes the cache key
@@ -75,26 +80,23 @@ func NewUseCase(repo userdomain.Repository, txm tx.Manager, fileService FileServ
 
 // GetAll returns a page of users.
 //
-// Only the unfiltered listing (no search, no is_active filter) is cached —
+// Only the unfiltered, default-sorted listing (no search, no is_active filter,
+// no explicit sort) is cached —
 // that's the default view every admin lands on when opening the Users page
 // (see migration 00006's ix_users_live_created_at), and the one query worth
 // sparing the DB. A search or filtered query always goes straight to the
 // repository: results are per-input, rarely repeated, and already served by
 // the trigram/partial indexes from migration 00005.
-func (uc *usecase) GetAll(ctx context.Context, page, limit int, search string, isActive *bool) (*UserListResponse, error) {
-	cacheable := uc.cache != nil && search == "" && isActive == nil
+func (uc *usecase) GetAll(ctx context.Context, params userdomain.FilterParams) (*UserListResponse, error) {
+	// The cache key holds only page and limit, so anything else that changes
+	// the result (search, filter, sort) must bypass the cache entirely.
+	cacheable := uc.cache != nil && params.Search == "" && params.IsActive == nil && len(params.Sort) == 0
+	page, limit := params.Page, params.Limit
 
 	if cacheable {
 		if resp, ok := uc.getCachedList(ctx, page, limit); ok {
 			return resp, nil
 		}
-	}
-
-	params := userdomain.FilterParams{
-		Page:     page,
-		Limit:    limit,
-		Search:   search,
-		IsActive: isActive,
 	}
 
 	users, total, err := uc.repo.GetWithFilters(ctx, params)
@@ -111,7 +113,7 @@ func (uc *usecase) GetAll(ctx context.Context, page, limit int, search string, i
 	}
 
 	resp := &UserListResponse{
-		Users: dtos,
+		Items: dtos,
 		Total: total,
 		Page:  page,
 		Limit: limit,
@@ -236,7 +238,7 @@ func (uc *usecase) Create(ctx context.Context, actor Actor, req UserRequestDTO, 
 	}
 
 	// Unique phone constraint is enforced by the DB; the repo maps the
-	// violation to ErrConflict, which propagates here without wrapping.
+	// violation to ErrPhoneAlreadyExists, which propagates here unwrapped.
 	if err := uc.repo.Create(ctx, u); err != nil {
 		return nil, err
 	}
@@ -286,7 +288,7 @@ func (uc *usecase) GetMe(ctx context.Context, id uuid.UUID) (*UserResponseDTO, e
 // from req — users cannot escalate their own privileges.
 func (uc *usecase) PatchSelf(ctx context.Context, id uuid.UUID, req UserSelfUpdateDTO, photo *filedomain.FileUpload) (*UserResponseDTO, error) {
 	if id == uuid.Nil() {
-		return nil, errors.ErrInvalidUUID
+		return nil, apperr.ErrInvalidID
 	}
 
 	if req.Phone != nil {
@@ -303,8 +305,14 @@ func (uc *usecase) PatchSelf(ctx context.Context, id uuid.UUID, req UserSelfUpda
 
 	if req.Password != nil && *req.Password != "" {
 		// A valid access token alone must not allow a password change.
+		// A validation error (400), not 401: clients treat 401 as "session
+		// expired" and would start a token refresh / log the user out.
 		if req.CurrentPassword == nil || u.CheckPassword(*req.CurrentPassword) != nil {
-			return nil, errors.ErrInvalidCredentials
+			return nil, apperr.Validation(apperr.FieldError{
+				Field:   "current_password",
+				Code:    "invalid",
+				Message: "current password is incorrect",
+			})
 		}
 		hashed, err := hash.HashPassword(*req.Password)
 		if err != nil {
@@ -340,7 +348,7 @@ func (uc *usecase) PatchSelf(ctx context.Context, id uuid.UUID, req UserSelfUpda
 // change underneath the check.
 func (uc *usecase) Patch(ctx context.Context, actor Actor, id uuid.UUID, req UserUpdateDTO, photo *filedomain.FileUpload) (*UserResponseDTO, error) {
 	if id == uuid.Nil() {
-		return nil, errors.ErrInvalidUUID
+		return nil, apperr.ErrInvalidID
 	}
 	if err := authorizeAdminAction(actor); err != nil {
 		return nil, err
@@ -425,7 +433,7 @@ func (uc *usecase) patchAuthorized(ctx context.Context, actor Actor, id uuid.UUI
 // Delete soft-deletes a user under the same rules as Patch.
 func (uc *usecase) Delete(ctx context.Context, actor Actor, id uuid.UUID) error {
 	if id == uuid.Nil() {
-		return errors.ErrInvalidUUID
+		return apperr.ErrInvalidID
 	}
 	if err := authorizeAdminAction(actor); err != nil {
 		return err
@@ -461,7 +469,7 @@ func (uc *usecase) ensureAnotherSuperuser(ctx context.Context) error {
 		return fmt.Errorf("count active superusers: %w", err)
 	}
 	if n <= 1 {
-		return errors.ErrLastSuperuser
+		return userdomain.ErrLastSuperuser
 	}
 	return nil
 }

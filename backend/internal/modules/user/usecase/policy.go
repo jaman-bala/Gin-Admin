@@ -2,7 +2,6 @@ package usecase
 
 import (
 	userdomain "github.com/jaman-bala/Gin-Admin/backend/internal/modules/user/domain"
-	"github.com/jaman-bala/Gin-Admin/backend/pkg/errors"
 
 	"uuid"
 )
@@ -19,7 +18,7 @@ type Actor struct {
 // line of defense for the use case itself.
 func authorizeAdminAction(actor Actor) error {
 	if actor.Role.Level() < userdomain.LevelAdmin {
-		return errors.ErrForbiddenRole
+		return userdomain.ErrForbiddenRole
 	}
 	return nil
 }
@@ -34,7 +33,7 @@ func authorizeManage(actor Actor, target *userdomain.User) error {
 		return err
 	}
 	if target.Role.Level() > actor.Role.Level() {
-		return errors.ErrForbiddenRole
+		return userdomain.ErrForbiddenRole
 	}
 	return nil
 }
@@ -46,7 +45,7 @@ func authorizeAssign(actor Actor, role userdomain.Role) error {
 		return err
 	}
 	if role.Level() > actor.Role.Level() {
-		return errors.ErrForbiddenRole
+		return userdomain.ErrForbiddenRole
 	}
 	return nil
 }

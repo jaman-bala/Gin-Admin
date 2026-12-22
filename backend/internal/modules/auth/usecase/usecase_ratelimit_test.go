@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
+	authdomain "github.com/jaman-bala/Gin-Admin/backend/internal/modules/auth/domain"
 	userdomain "github.com/jaman-bala/Gin-Admin/backend/internal/modules/user/domain"
-	appErrors "github.com/jaman-bala/Gin-Admin/backend/pkg/errors"
 
 	"golang.org/x/crypto/bcrypt"
 )
@@ -31,17 +31,17 @@ func TestLogin_AccountLockedAfterTooManyFailures(t *testing.T) {
 	e := newEnv(t, nil, u)
 
 	for i := int64(0); i < accountMaxFailures; i++ {
-		if err := tryLogin(e, u.Phone, "wrong"); !errors.Is(err, appErrors.ErrInvalidCredentials) {
+		if err := tryLogin(e, u.Phone, "wrong"); !errors.Is(err, authdomain.ErrInvalidCredentials) {
 			t.Fatalf("guess %d: err = %v, want ErrInvalidCredentials", i+1, err)
 		}
 	}
 
 	// Budget spent: even the CORRECT password is refused, and further guesses
 	// get the throttling answer rather than another credential check.
-	if err := tryLogin(e, u.Phone, testPassword); !errors.Is(err, appErrors.ErrTooManyAttempts) {
+	if err := tryLogin(e, u.Phone, testPassword); !errors.Is(err, authdomain.ErrTooManyAttempts) {
 		t.Fatalf("correct password while locked: err = %v, want ErrTooManyAttempts", err)
 	}
-	if err := tryLogin(e, u.Phone, "wrong"); !errors.Is(err, appErrors.ErrTooManyAttempts) {
+	if err := tryLogin(e, u.Phone, "wrong"); !errors.Is(err, authdomain.ErrTooManyAttempts) {
 		t.Fatalf("guess while locked: err = %v, want ErrTooManyAttempts", err)
 	}
 }
@@ -56,7 +56,7 @@ func TestLogin_SuccessDoesNotRefundFailures(t *testing.T) {
 	guesses := 0
 	for round := 0; round < 100; round++ {
 		err := tryLogin(e, victim.Phone, "wrong")
-		if errors.Is(err, appErrors.ErrTooManyAttempts) {
+		if errors.Is(err, authdomain.ErrTooManyAttempts) {
 			break
 		}
 		guesses++
@@ -101,11 +101,11 @@ func TestLogin_UnknownPhoneIsThrottledToo(t *testing.T) {
 	const ghost = "+996700000000"
 
 	for i := int64(0); i < accountMaxFailures; i++ {
-		if err := tryLogin(e, ghost, "x"); !errors.Is(err, appErrors.ErrInvalidCredentials) {
+		if err := tryLogin(e, ghost, "x"); !errors.Is(err, authdomain.ErrInvalidCredentials) {
 			t.Fatalf("attempt %d: err = %v, want ErrInvalidCredentials", i+1, err)
 		}
 	}
-	if err := tryLogin(e, ghost, "x"); !errors.Is(err, appErrors.ErrTooManyAttempts) {
+	if err := tryLogin(e, ghost, "x"); !errors.Is(err, authdomain.ErrTooManyAttempts) {
 		t.Fatalf("err = %v, want ErrTooManyAttempts (same behaviour as for a real account)", err)
 	}
 }
@@ -123,7 +123,7 @@ func TestLogin_PhoneFormatsShareOneBudget(t *testing.T) {
 		}
 		_ = tryLogin(e, phone, "wrong")
 	}
-	if err := tryLogin(e, "996500500500", "wrong"); !errors.Is(err, appErrors.ErrTooManyAttempts) {
+	if err := tryLogin(e, "996500500500", "wrong"); !errors.Is(err, authdomain.ErrTooManyAttempts) {
 		t.Fatalf("err = %v, want ErrTooManyAttempts: formats must not get separate budgets", err)
 	}
 }

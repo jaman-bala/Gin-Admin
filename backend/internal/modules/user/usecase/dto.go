@@ -11,13 +11,14 @@ import (
 	"uuid"
 )
 
-// UserListResponse is the paginated response for the user list endpoint.
+// UserListResponse is the paginated response for the user list endpoint
+// (same shape as every list: items, total, page, limit).
 type UserListResponse struct {
-	Users []*UserResponseDTO `json:"users"`
-	Total int                `json:"total"`
+	Items []*UserResponseDTO `json:"items"`
+	Total int64              `json:"total"`
 	Page  int                `json:"page"`
 	Limit int                `json:"limit"`
-}
+} // @name UserList
 
 // UserRequestDTO represents a request to create a new user.
 // Role is a plain string, not domain.Role: swag treats a field typed with a
@@ -36,7 +37,7 @@ type UserRequestDTO struct {
 	Phone      string `json:"phone"    validate:"required,e164"             example:"+996500500500"`
 	Telegram   string `json:"telegram"`
 	Role       string `json:"role" validate:"required,oneof=user admin superuser"`
-}
+} // @name UserCreateRequest
 
 // UserResponseDTO represents a user in a response.
 type UserResponseDTO struct {
@@ -52,7 +53,7 @@ type UserResponseDTO struct {
 	CreatedAt  time.Time   `json:"created_at"`
 	UpdatedAt  time.Time   `json:"updated_at"`
 	DeletedAt  *time.Time  `json:"deleted_at"`
-}
+} // @name UserResponse
 
 // UserUpdateDTO represents a request to update a user.
 type UserUpdateDTO struct {
@@ -64,7 +65,7 @@ type UserUpdateDTO struct {
 	Role       *string `json:"role"      validate:"omitempty,oneof=user admin superuser"`
 	Telegram   *string `json:"telegram"`
 	IsActive   *bool   `json:"is_active"`
-}
+} // @name UserUpdateRequest
 
 // FromModel maps a user entity to a response DTO.
 func (dto *UserResponseDTO) FromModel(u *domain.User) {
@@ -119,7 +120,7 @@ type UserSelfUpdateDTO struct {
 	Password        *string `json:"password"         validate:"omitempty,strong_password"`
 	CurrentPassword *string `json:"current_password"`
 	Telegram        *string `json:"telegram"`
-}
+} // @name UserSelfUpdateRequest
 
 func (dto *UserSelfUpdateDTO) ApplyToModel(u *domain.User) {
 	if dto.FirstName != nil {

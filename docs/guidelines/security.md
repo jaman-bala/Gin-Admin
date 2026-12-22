@@ -32,8 +32,8 @@ usecase or a query.
 
 - If a table can be edited by two admins at once, use the optimistic-lock
   pattern from `users.version` (migration `00007`): bump `version` on every
-  `UPDATE`, check it in the `WHERE` clause, and surface `ErrStaleWrite` (see
-  `pkg/errors/errors.go`) as `409 Conflict` instead of silently dropping one
+  `UPDATE`, check it in the `WHERE` clause, and surface `apperr.ErrStaleWrite`
+  (`platform/apperr`) as `409 STALE_WRITE` instead of silently dropping one
   writer's change. Don't add "last write wins" mutation paths to entities
   that are edited by more than one actor.
 - Rate limiting and blacklist counters go through the Lua script in
@@ -80,10 +80,11 @@ usecase or a query.
   driver, Redis client, JWT parser) back to the client — it can leak
   internal details. `modules/auth/handler/middleware.go` and `platform/httpx/errors.go` already
   follow this: infra errors get logged server-side (`slog.Error`) and
-  mapped to a generic client-facing message. Follow `httpx.RespondError`'s
-  pattern (`platform/httpx/errors.go`) — map known domain sentinel errors
-  (`pkg/errors/errors.go`) to the right HTTP status, and let anything
-  unrecognized fall through to a logged `500` with a generic body.
+  mapped to a generic client-facing message. Return a module sentinel
+  (`modules/<name>/domain/errors.go`, built with `platform/apperr`) and pass
+  it to `httpx.RespondError`; anything that is not an `*apperr.Error` falls
+  through to a logged `500 INTERNAL_ERROR` with a generic body. See
+  [API conventions](api.md).
 
 ## Secrets
 

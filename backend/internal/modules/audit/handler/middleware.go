@@ -5,7 +5,6 @@ import (
 	auditdomain "github.com/jaman-bala/Gin-Admin/backend/internal/modules/audit/domain"
 	auditusecase "github.com/jaman-bala/Gin-Admin/backend/internal/modules/audit/usecase"
 	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/httpx"
-	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/httpx/middleware"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -48,11 +47,9 @@ func AuditMiddleware(recorder auditusecase.Recorder) gin.HandlerFunc {
 
 		status := c.Writer.Status()
 
-		var userID = uuid.Nil()
-		if uid, exists := c.Get(httpx.CtxUserID); exists {
-			if uuidVal, ok := uid.(uuid.UUID); ok {
-				userID = uuidVal
-			}
+		userID, ok := httpx.UserID(c)
+		if !ok {
+			userID = uuid.Nil()
 		}
 
 		var entityID = uuid.Nil()
@@ -88,7 +85,7 @@ func AuditMiddleware(recorder auditusecase.Recorder) gin.HandlerFunc {
 			actionDescription = method
 		}
 
-		requestID, _ := c.Get(middleware.RequestIDKey)
+		requestID := httpx.RequestID(c)
 		logData := fmt.Sprintf("Action: %s %s | Path: %s | RequestID: %s", actionDescription, entityType, path, requestID)
 
 		log := &auditdomain.AuditLog{

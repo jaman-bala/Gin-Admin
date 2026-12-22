@@ -11,8 +11,9 @@ import (
 
 	userdomain "github.com/jaman-bala/Gin-Admin/backend/internal/modules/user/domain"
 	userrepository "github.com/jaman-bala/Gin-Admin/backend/internal/modules/user/repository"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/apperr"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/paging"
 	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/postgres"
-	appErrors "github.com/jaman-bala/Gin-Admin/backend/pkg/errors"
 
 	"github.com/jmoiron/sqlx"
 	_ "github.com/lib/pq"
@@ -131,7 +132,7 @@ func TestLastSuperuser_ConcurrentRemovalNeverLeavesZero(t *testing.T) {
 					switch {
 					case err == nil:
 						succeeded++
-					case errors.Is(err, appErrors.ErrLastSuperuser), errors.Is(err, appErrors.ErrStaleWrite), errors.Is(err, appErrors.ErrUserNotFound):
+					case errors.Is(err, userdomain.ErrLastSuperuser), errors.Is(err, apperr.ErrStaleWrite), errors.Is(err, userdomain.ErrUserNotFound):
 						// the loser: refused by the guard, or its target was already gone/changed
 					default:
 						t.Fatalf("round %d: unexpected error %v", round, err)
@@ -154,23 +155,88 @@ func TestRoleRules_AgainstRealDatabase(t *testing.T) {
 	ctx := context.Background()
 
 	pw := "Hacked12345"
-	if _, err := uc.Patch(ctx, admin, boss.ID, UserUpdateDTO{Password: &pw}, nil); !errors.Is(err, appErrors.ErrForbiddenRole) {
+	if _, err := uc.Patch(ctx, admin, boss.ID, UserUpdateDTO{Password: &pw}, nil); !errors.Is(err, userdomain.ErrForbiddenRole) {
 		t.Fatalf("admin resetting a superuser's password: err = %v, want ErrForbiddenRole", err)
 	}
 	var stored string
 	if err := db.Get(&stored, `SELECT password FROM users WHERE id=$1`, boss.ID); err != nil || stored != "x" {
 		t.Fatalf("superuser's password changed despite the refusal (%q, %v)", stored, err)
 	}
-	if err := uc.Delete(ctx, admin, boss.ID); !errors.Is(err, appErrors.ErrForbiddenRole) {
+	if err := uc.Delete(ctx, admin, boss.ID); !errors.Is(err, userdomain.ErrForbiddenRole) {
 		t.Fatalf("admin deleting a superuser: err = %v, want ErrForbiddenRole", err)
 	}
 	if err := uc.Delete(ctx, Actor{ID: boss.ID, Role: userdomain.RoleSuperuser}, other.ID); err != nil {
 		t.Fatalf("superuser deleting another superuser: %v", err)
 	}
-	if err := uc.Delete(ctx, Actor{ID: boss.ID, Role: userdomain.RoleSuperuser}, boss.ID); !errors.Is(err, appErrors.ErrLastSuperuser) {
+	if err := uc.Delete(ctx, Actor{ID: boss.ID, Role: userdomain.RoleSuperuser}, boss.ID); !errors.Is(err, userdomain.ErrLastSuperuser) {
 		t.Fatalf("deleting the last superuser: err = %v, want ErrLastSuperuser", err)
 	}
-	if err := uc.Delete(ctx, Actor{ID: boss.ID, Role: userdomain.RoleSuperuser}, other.ID); !errors.Is(err, appErrors.ErrUserNotFound) {
+	if err := uc.Delete(ctx, Actor{ID: boss.ID, Role: userdomain.RoleSuperuser}, other.ID); !errors.Is(err, userdomain.ErrUserNotFound) {
 		t.Fatalf("deleting an already deleted user: err = %v, want ErrUserNotFound", err)
+	}
+}
+
+// The list honours ?sort in both directions and, thanks to the id
+// tie-breaker, pages through rows with identical sort values without
+// repeating or skipping any of them.
+func TestListUsers_SortAndStablePaging_AgainstRealDatabase(t *testing.T) {
+	db := newIsolatedDB(t)
+	uc := NewUseCase(userrepository.NewUserRepository(db), postgres.NewTxManager(db), nil, nil)
+	ctx := context.Background()
+
+	lastNames := []string{"d", "a", "c", "b", "e", "f", "g"}
+	for i, ln := range lastNames {
+		// Same created_at for everyone: the default order (-created_at) is
+		// then decided by the tie-breaker alone.
+		if _, err := db.Exec(`INSERT INTO users (id, phone, password, last_name, created_at) VALUES ($1, $2, 'x', $3, '2026-01-01T00:00:00Z')`,
+			uuid.NewV7(), fmt.Sprintf("+99650000%04d", i), ln); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	names := func(sort []paging.Sort) string {
+		t.Helper()
+		resp, err := uc.GetAll(ctx, userdomain.FilterParams{Page: 1, Limit: 100, Sort: sort})
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := ""
+		for _, u := range resp.Items {
+			out += u.LastName
+		}
+		return out
+	}
+	if got := names([]paging.Sort{{Field: "last_name"}}); got != "abcdefg" {
+		t.Errorf("sort=last_name: %q, want abcdefg", got)
+	}
+	if got := names([]paging.Sort{{Field: "last_name", Desc: true}}); got != "gfedcba" {
+		t.Errorf("sort=-last_name: %q, want gfedcba", got)
+	}
+
+	seen := map[uuid.UUID]bool{}
+	var order []uuid.UUID
+	for page := 1; page <= 4; page++ {
+		resp, err := uc.GetAll(ctx, userdomain.FilterParams{Page: page, Limit: 2})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resp.Total != int64(len(lastNames)) {
+			t.Fatalf("total = %d, want %d", resp.Total, len(lastNames))
+		}
+		for _, u := range resp.Items {
+			if seen[u.ID] {
+				t.Fatalf("page %d repeats user %s", page, u.ID)
+			}
+			seen[u.ID] = true
+			order = append(order, u.ID)
+		}
+	}
+	if len(seen) != len(lastNames) {
+		t.Fatalf("paging returned %d distinct users, want %d", len(seen), len(lastNames))
+	}
+	for i := 1; i < len(order); i++ {
+		if order[i-1].Compare(order[i]) <= 0 {
+			t.Fatalf("equal created_at must fall back to id DESC: %v", order)
+		}
 	}
 }

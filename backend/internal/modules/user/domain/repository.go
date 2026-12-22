@@ -3,13 +3,19 @@ package domain
 import (
 	"context"
 
+	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/paging"
+
 	"uuid"
 )
 
-// FilterParams holds pagination and filter options for user queries.
+// FilterParams holds pagination, sort and filter options for user queries.
+// Sort uses API field names (created_at, last_name, first_name, phone); the
+// repository maps them to columns through a whitelist. Empty Sort means the
+// default order (newest first).
 type FilterParams struct {
 	Page     int
 	Limit    int
+	Sort     []paging.Sort
 	Search   string
 	IsActive *bool
 }
@@ -17,7 +23,7 @@ type FilterParams struct {
 // Repository defines the interface for user persistence.
 type Repository interface {
 	Create(ctx context.Context, user *User) error
-	GetWithFilters(ctx context.Context, params FilterParams) ([]*User, int, error)
+	GetWithFilters(ctx context.Context, params FilterParams) ([]*User, int64, error)
 	GetID(ctx context.Context, id uuid.UUID) (*User, error)
 	Patch(ctx context.Context, user *User) error
 	PatchFields(ctx context.Context, id uuid.UUID, fields PatchData) error

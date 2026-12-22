@@ -4,8 +4,11 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"net/http"
+	"strconv"
 	"time"
+
+	authdomain "github.com/jaman-bala/Gin-Admin/backend/internal/modules/auth/domain"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/httpx"
 
 	"github.com/gin-gonic/gin"
 )
@@ -50,12 +53,12 @@ func LoginRateLimitMiddleware(limiter RateLimiter) gin.HandlerFunc {
 		}
 
 		if count > loginIPMaxFailures {
-			c.JSON(http.StatusTooManyRequests, gin.H{
-				"error":       "Too many login attempts. Please try again later.",
-				"code":        "RATE_LIMIT_EXCEEDED",
-				"retry_after": loginIPWindow.Seconds(),
-			})
-			c.Abort()
+			// The wait used to be a body field (retry_after); the error
+			// envelope has no room for it, so it moved to the standard
+			// header. It is an upper bound: the window started at the
+			// first counted failure.
+			c.Header("Retry-After", strconv.Itoa(int(loginIPWindow.Seconds())))
+			httpx.RespondError(c, authdomain.ErrLoginRateLimited)
 			return
 		}
 

@@ -3,6 +3,7 @@ package handler
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -10,8 +11,9 @@ import (
 	filedomain "github.com/jaman-bala/Gin-Admin/backend/internal/modules/file/domain"
 	userdomain "github.com/jaman-bala/Gin-Admin/backend/internal/modules/user/domain"
 	userusecase "github.com/jaman-bala/Gin-Admin/backend/internal/modules/user/usecase"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/apperr"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/httpx"
 	appValidator "github.com/jaman-bala/Gin-Admin/backend/internal/platform/validator"
-	appErrors "github.com/jaman-bala/Gin-Admin/backend/pkg/errors"
 
 	"github.com/gin-gonic/gin"
 	"uuid"
@@ -134,8 +136,9 @@ func TestUserMutations_PassTheAuthenticatedActor(t *testing.T) {
 	})
 	t.Run("delete", func(t *testing.T) {
 		stub := &stubUsers{}
-		if code := doJSON(usersRouter(NewUserHandler(stub), caller), http.MethodDelete, "/users/"+id, "").Code; code != http.StatusOK {
-			t.Fatalf("status = %d", code)
+		w := doJSON(usersRouter(NewUserHandler(stub), caller), http.MethodDelete, "/users/"+id, "")
+		if w.Code != http.StatusNoContent || w.Body.Len() != 0 {
+			t.Fatalf("status = %d body = %q, want 204 and no body", w.Code, w.Body.String())
 		}
 		if stub.actor.ID != caller.ID || stub.actor.Role != userdomain.RoleAdmin {
 			t.Errorf("actor = %+v, want the authenticated caller", stub.actor)
@@ -149,8 +152,8 @@ func TestUserMutations_MapAuthorizationErrors(t *testing.T) {
 		err  error
 		want int
 	}{
-		{appErrors.ErrForbiddenRole, http.StatusForbidden},
-		{appErrors.ErrLastSuperuser, http.StatusConflict},
+		{userdomain.ErrForbiddenRole, http.StatusForbidden},
+		{userdomain.ErrLastSuperuser, http.StatusConflict},
 	} {
 		t.Run(tc.err.Error(), func(t *testing.T) {
 			r := usersRouter(NewUserHandler(&stubUsers{err: tc.err}), adminCaller())
@@ -164,5 +167,150 @@ func TestUserMutations_MapAuthorizationErrors(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func errorBody(t *testing.T, w *httptest.ResponseRecorder) httpx.ErrorBody {
+	t.Helper()
+	var resp httpx.ErrorResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil || resp.Error.Code == "" {
+		t.Fatalf("not an error envelope (%v): %s", err, w.Body.String())
+	}
+	return resp.Error
+}
+
+func TestUserByID_MalformedIDIsInvalidID(t *testing.T) {
+	for _, method := range []string{http.MethodPatch, http.MethodDelete} {
+		t.Run(method, func(t *testing.T) {
+			stub := &stubUsers{}
+			w := doJSON(usersRouter(NewUserHandler(stub), adminCaller()), method, "/users/not-a-uuid", patchBody)
+			if w.Code != http.StatusBadRequest || errorBody(t, w).Code != "INVALID_ID" {
+				t.Fatalf("status = %d body = %s, want 400 INVALID_ID", w.Code, w.Body.String())
+			}
+			if stub.called {
+				t.Error("use case must not run with a malformed id")
+			}
+		})
+	}
+}
+
+func TestCreate_ValidationDetailsUseJSONNames(t *testing.T) {
+	stub := &stubUsers{}
+	w := post(usersRouter(NewUserHandler(stub), adminCaller()), "/users",
+		`{"first_name":"A","last_name":"B","password":"weak","phone":"+996500111222","role":"root"}`, nil)
+
+	if w.Code != http.StatusBadRequest || stub.called {
+		t.Fatalf("status = %d called = %v, want 400 and no call", w.Code, stub.called)
+	}
+	body := errorBody(t, w)
+	got := map[string]string{}
+	for _, d := range body.Details {
+		got[d.Field] = d.Code
+	}
+	if body.Code != "VALIDATION_FAILED" || got["password"] != "strong_password" || got["role"] != "oneof" || len(got) != 2 {
+		t.Errorf("unexpected error body %+v", body)
+	}
+}
+
+// listStub records the filter the handler built.
+type listStub struct {
+	userusecase.UseCase
+	got    userdomain.FilterParams
+	called bool
+}
+
+func (s *listStub) GetAll(_ context.Context, p userdomain.FilterParams) (*userusecase.UserListResponse, error) {
+	s.called, s.got = true, p
+	return &userusecase.UserListResponse{Items: []*userusecase.UserResponseDTO{{}}, Total: 1, Page: p.Page, Limit: p.Limit}, nil
+}
+
+func listRouter(stub *listStub) *gin.Engine {
+	r := gin.New()
+	r.GET("/users", NewUserHandler(stub).GetAll)
+	return r
+}
+
+func TestGetAll_ParsesListQuery(t *testing.T) {
+	stub := &listStub{}
+	w := doJSON(listRouter(stub), http.MethodGet, "/users?page=2&limit=5&sort=last_name,-created_at&search=ann&is_active=false", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d body = %s", w.Code, w.Body.String())
+	}
+	var resp map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"items", "total", "page", "limit"} {
+		if _, ok := resp[k]; !ok {
+			t.Errorf("list response lacks %q: %s", k, w.Body.String())
+		}
+	}
+	p := stub.got
+	if p.Page != 2 || p.Limit != 5 || p.Search != "ann" || p.IsActive == nil || *p.IsActive {
+		t.Errorf("unexpected params %+v", p)
+	}
+	if len(p.Sort) != 2 || p.Sort[0].Field != "last_name" || p.Sort[0].Desc || p.Sort[1].Field != "created_at" || !p.Sort[1].Desc {
+		t.Errorf("unexpected sort %+v", p.Sort)
+	}
+}
+
+func TestGetAll_RejectsBadQuery(t *testing.T) {
+	tests := []struct {
+		name, query, field string
+	}{
+		{"is_active not a bool", "is_active=maybe", "is_active"},
+		{"is_active numeric", "is_active=1", "is_active"},
+		{"sort on a hidden column", "sort=password", "sort"},
+		{"page not a number", "page=abc", "page"},
+		{"limit too large", "limit=101", "limit"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			stub := &listStub{}
+			w := doJSON(listRouter(stub), http.MethodGet, "/users?"+tc.query, "")
+			if w.Code != http.StatusBadRequest || stub.called {
+				t.Fatalf("status = %d called = %v, want 400 and no call", w.Code, stub.called)
+			}
+			body := errorBody(t, w)
+			if body.Code != apperr.CodeValidationFailed || len(body.Details) != 1 || body.Details[0].Field != tc.field {
+				t.Errorf("unexpected error body %+v", body)
+			}
+		})
+	}
+}
+
+// selfStub returns err from PatchSelf.
+type selfStub struct {
+	userusecase.UseCase
+	err error
+}
+
+func (s *selfStub) PatchSelf(context.Context, uuid.UUID, userusecase.UserSelfUpdateDTO, *filedomain.FileUpload) (*userusecase.UserResponseDTO, error) {
+	return nil, s.err
+}
+
+// A wrong current password must be a 400 on the field, not a 401: clients
+// treat 401 as an expired session and would log the user out.
+func TestUpdateMe_WrongCurrentPasswordIs400OnTheField(t *testing.T) {
+	stub := &selfStub{err: apperr.Validation(apperr.FieldError{Field: "current_password", Code: "invalid", Message: "current password is incorrect"})}
+	r := gin.New()
+	r.PATCH("/users/me", func(c *gin.Context) { c.Set(httpx.CtxUserID, uuid.NewV7()); c.Next() }, NewUserHandler(stub).UpdateMe)
+
+	w := doJSON(r, http.MethodPatch, "/users/me", `{"password":"NewPassword1","current_password":"wrong"}`)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400", w.Code)
+	}
+	body := errorBody(t, w)
+	if body.Code != "VALIDATION_FAILED" || len(body.Details) != 1 || body.Details[0].Field != "current_password" {
+		t.Errorf("unexpected error body %+v", body)
+	}
+}
+
+func TestUpdateMe_WithoutAuthenticatedUserFailsClosed(t *testing.T) {
+	r := gin.New()
+	r.PATCH("/users/me", NewUserHandler(&selfStub{}).UpdateMe)
+	w := doJSON(r, http.MethodPatch, "/users/me", `{"first_name":"x"}`)
+	if w.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want 401", w.Code)
 	}
 }

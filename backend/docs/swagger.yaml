@@ -1,73 +1,5 @@
 definitions:
-  domain.Role:
-    enum:
-    - superuser
-    - admin
-    - user
-    type: string
-    x-enum-varnames:
-    - RoleSuperuser
-    - RoleAdmin
-    - RoleUser
-  domain.UserStats:
-    properties:
-      active:
-        type: integer
-      admins:
-        type: integer
-      inactive:
-        type: integer
-      newThisMonth:
-        type: integer
-      total:
-        type: integer
-    type: object
-  usecase.AuditLogListResponse:
-    properties:
-      limit:
-        type: integer
-      logs:
-        items:
-          $ref: '#/definitions/usecase.ResponseDTO'
-        type: array
-      page:
-        type: integer
-      total:
-        type: integer
-    type: object
-  usecase.LoginRequestDTO:
-    properties:
-      password:
-        example: Password123
-        type: string
-      phone:
-        example: "+996500500500"
-        type: string
-    required:
-    - password
-    - phone
-    type: object
-  usecase.LoginResponseDTO:
-    properties:
-      access_token:
-        type: string
-      message:
-        type: string
-      refresh_token:
-        type: string
-    type: object
-  usecase.LogoutRequestDTO:
-    properties:
-      refresh_token:
-        type: string
-    type: object
-  usecase.RefreshTokenRequest:
-    properties:
-      refresh_token:
-        example: refresh_token
-        type: string
-    type: object
-  usecase.ResponseDTO:
+  AuditLog:
     properties:
       action:
         type: string
@@ -90,20 +22,141 @@ definitions:
       user_id:
         type: string
     type: object
-  usecase.UserListResponse:
+  AuditLogList:
     properties:
+      items:
+        items:
+          $ref: '#/definitions/AuditLog'
+        type: array
       limit:
         type: integer
       page:
         type: integer
       total:
         type: integer
-      users:
-        items:
-          $ref: '#/definitions/usecase.UserResponseDTO'
-        type: array
     type: object
-  usecase.UserRequestDTO:
+  AuthUser:
+    properties:
+      created_at:
+        type: string
+      deleted_at:
+        type: string
+      first_name:
+        type: string
+      id:
+        type: string
+      is_active:
+        type: boolean
+      last_name:
+        type: string
+      middle_name:
+        type: string
+      phone:
+        type: string
+      photo:
+        type: string
+      role:
+        $ref: '#/definitions/Role'
+      telegram:
+        type: string
+      updated_at:
+        type: string
+    type: object
+  ErrorBody:
+    properties:
+      code:
+        description: Code is stable and machine-readable; clients branch on it.
+        example: VALIDATION_FAILED
+        type: string
+      details:
+        description: Details lists the rejected fields; present only for input errors.
+        items:
+          $ref: '#/definitions/FieldError'
+        type: array
+      message:
+        description: Message is human-readable and may change; do not parse it.
+        example: request validation failed
+        type: string
+      request_id:
+        description: RequestID matches the X-Request-ID response header; quote it
+          in bug reports.
+        example: 0198f6c2-7b1e-7a2b-8c3d-1234567890ab
+        type: string
+    type: object
+  ErrorResponse:
+    properties:
+      error:
+        $ref: '#/definitions/ErrorBody'
+    type: object
+  FieldError:
+    properties:
+      code:
+        description: |-
+          Code is the rule that failed (validator tag such as "required", or
+          "invalid" / "type").
+        example: required
+        type: string
+      field:
+        description: Field is the JSON field or query parameter name.
+        example: phone
+        type: string
+      message:
+        description: Message is a short human-readable explanation.
+        example: is required
+        type: string
+    type: object
+  LoginRequest:
+    properties:
+      password:
+        example: Password123
+        type: string
+      phone:
+        example: "+996500500500"
+        type: string
+    required:
+    - password
+    - phone
+    type: object
+  LoginResponse:
+    properties:
+      access_token:
+        type: string
+      refresh_token:
+        type: string
+    type: object
+  LogoutRequest:
+    properties:
+      refresh_token:
+        type: string
+    type: object
+  RefreshTokenRequest:
+    properties:
+      refresh_token:
+        example: refresh_token
+        type: string
+    type: object
+  Role:
+    enum:
+    - superuser
+    - admin
+    - user
+    type: string
+    x-enum-varnames:
+    - RoleSuperuser
+    - RoleAdmin
+    - RoleUser
+  TokenResponse:
+    properties:
+      access_token:
+        type: string
+      expires_at:
+        type: string
+      refresh_token:
+        type: string
+      user:
+        $ref: '#/definitions/AuthUser'
+    type: object
+  UserCreateRequest:
     properties:
       first_name:
         type: string
@@ -132,7 +185,20 @@ definitions:
     - phone
     - role
     type: object
-  usecase.UserResponseDTO:
+  UserList:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/UserResponse'
+        type: array
+      limit:
+        type: integer
+      page:
+        type: integer
+      total:
+        type: integer
+    type: object
+  UserResponse:
     properties:
       created_at:
         type: string
@@ -153,13 +219,13 @@ definitions:
       photo:
         type: string
       role:
-        $ref: '#/definitions/domain.Role'
+        $ref: '#/definitions/Role'
       telegram:
         type: string
       updated_at:
         type: string
     type: object
-  usecase.UserSelfUpdateDTO:
+  UserSelfUpdateRequest:
     properties:
       current_password:
         type: string
@@ -177,7 +243,20 @@ definitions:
       telegram:
         type: string
     type: object
-  usecase.UserUpdateDTO:
+  UserStats:
+    properties:
+      active:
+        type: integer
+      admins:
+        type: integer
+      inactive:
+        type: integer
+      new_this_month:
+        type: integer
+      total:
+        type: integer
+    type: object
+  UserUpdateRequest:
     properties:
       first_name:
         type: string
@@ -213,16 +292,25 @@ paths:
       operationId: getAuditLogs
       parameters:
       - default: 1
-        description: Page number
+        description: Page number (>= 1)
         in: query
+        minimum: 1
         name: page
         type: integer
       - default: 10
-        description: Items per page
+        description: Items per page (1..100)
         in: query
+        maximum: 100
+        minimum: 1
         name: limit
         type: integer
+      - description: 'Allowed: created_at, ''-'' prefix = descending. Default: -created_at'
+        example: -created_at
+        in: query
+        name: sort
+        type: string
       - description: Filter by entity ID
+        format: uuid
         in: query
         name: entity_id
         type: string
@@ -232,10 +320,22 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/usecase.AuditLogListResponse'
+            $ref: '#/definitions/AuditLogList'
+        "400":
+          description: VALIDATION_FAILED (bad page, limit, sort or entity_id)
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: AUTH_TOKEN_MISSING / AUTH_TOKEN_INVALID
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: AUTH_INSUFFICIENT_PRIVILEGES
+          schema:
+            $ref: '#/definitions/ErrorResponse'
       security:
       - BearerAuth: []
-      summary: Get all user actions
+      summary: List audit log entries (paginated)
       tags:
       - audit
   /api/v1/auth/login:
@@ -249,20 +349,35 @@ paths:
         name: login
         required: true
         schema:
-          $ref: '#/definitions/usecase.LoginRequestDTO'
+          $ref: '#/definitions/LoginRequest'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/usecase.LoginResponseDTO'
-        "401":
-          description: Unauthorized
+            $ref: '#/definitions/LoginResponse'
+        "400":
+          description: INVALID_JSON / VALIDATION_FAILED
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: INVALID_CREDENTIALS
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: ACCOUNT_BLOCKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "413":
+          description: REQUEST_TOO_LARGE
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "429":
+          description: TOO_MANY_ATTEMPTS (per account) / RATE_LIMIT_EXCEEDED (per
+            IP, with Retry-After)
+          schema:
+            $ref: '#/definitions/ErrorResponse'
       summary: Login user
       tags:
       - auth
@@ -270,20 +385,24 @@ paths:
     post:
       consumes:
       - application/json
+      description: Revokes the bearer access token and, best effort, the optional
+        refresh token.
       operationId: authLogout
       parameters:
       - description: Optional refresh token to invalidate
         in: body
         name: body
         schema:
-          $ref: '#/definitions/usecase.LogoutRequestDTO'
+          $ref: '#/definitions/LogoutRequest'
+      produces:
+      - application/json
       responses:
-        "200":
-          description: OK
+        "204":
+          description: No Content
+        "401":
+          description: AUTH_TOKEN_MISSING / INVALID_TOKEN
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/ErrorResponse'
       security:
       - BearerAuth: []
       summary: Logout user
@@ -293,6 +412,7 @@ paths:
     post:
       consumes:
       - application/json
+      description: 'Rotates the pair: the submitted refresh token is revoked.'
       operationId: authRefresh
       parameters:
       - description: Refresh token
@@ -300,20 +420,30 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/usecase.RefreshTokenRequest'
+          $ref: '#/definitions/RefreshTokenRequest'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/usecase.LoginResponseDTO'
-        "401":
-          description: Unauthorized
+            $ref: '#/definitions/TokenResponse'
+        "400":
+          description: INVALID_JSON / VALIDATION_FAILED
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: INVALID_TOKEN
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: ACCOUNT_BLOCKED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: USER_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
       summary: Refresh access token
       tags:
       - auth
@@ -322,20 +452,29 @@ paths:
       operationId: listUsers
       parameters:
       - default: 1
-        description: Page number
+        description: Page number (>= 1)
         in: query
+        minimum: 1
         name: page
         type: integer
       - default: 10
-        description: Items per page
+        description: Items per page (1..100)
         in: query
+        maximum: 100
+        minimum: 1
         name: limit
         type: integer
+      - description: 'Comma-separated fields, ''-'' prefix = descending, max 3. Allowed:
+          created_at, last_name, first_name, phone. Default: -created_at'
+        example: last_name,-created_at
+        in: query
+        name: sort
+        type: string
       - description: Search by name or phone
         in: query
         name: search
         type: string
-      - description: Filter by active status
+      - description: Filter by active status (true or false only)
         in: query
         name: is_active
         type: boolean
@@ -345,10 +484,22 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/usecase.UserListResponse'
+            $ref: '#/definitions/UserList'
+        "400":
+          description: VALIDATION_FAILED (bad page, limit, sort or is_active)
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: AUTH_TOKEN_MISSING / AUTH_TOKEN_INVALID
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: AUTH_INSUFFICIENT_PRIVILEGES
+          schema:
+            $ref: '#/definitions/ErrorResponse'
       security:
       - BearerAuth: []
-      summary: Get all users with pagination
+      summary: List users (paginated, sortable, filterable)
       tags:
       - users
     post:
@@ -361,14 +512,34 @@ paths:
         name: user
         required: true
         schema:
-          $ref: '#/definitions/usecase.UserRequestDTO'
+          $ref: '#/definitions/UserCreateRequest'
       produces:
       - application/json
       responses:
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/usecase.UserResponseDTO'
+            $ref: '#/definitions/UserResponse'
+        "400":
+          description: INVALID_JSON / VALIDATION_FAILED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: AUTH_TOKEN_MISSING / AUTH_TOKEN_INVALID
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: AUTH_INSUFFICIENT_PRIVILEGES / INSUFFICIENT_ROLE
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: USER_PHONE_TAKEN
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "413":
+          description: REQUEST_TOO_LARGE
+          schema:
+            $ref: '#/definitions/ErrorResponse'
       security:
       - BearerAuth: []
       summary: Create user (admin only)
@@ -376,20 +547,40 @@ paths:
       - users
   /api/v1/users/{id}:
     delete:
+      description: Soft delete. Deleting an unknown or already deleted user is 404.
       operationId: deleteUser
       parameters:
       - description: User ID
+        format: uuid
         in: path
         name: id
         required: true
         type: string
+      produces:
+      - application/json
       responses:
-        "200":
-          description: OK
+        "204":
+          description: No Content
+        "400":
+          description: INVALID_ID
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: AUTH_TOKEN_MISSING / AUTH_TOKEN_INVALID
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: AUTH_INSUFFICIENT_PRIVILEGES / INSUFFICIENT_ROLE
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: USER_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: LAST_SUPERUSER
+          schema:
+            $ref: '#/definitions/ErrorResponse'
       security:
       - BearerAuth: []
       summary: Delete user (admin only)
@@ -399,6 +590,7 @@ paths:
       operationId: getUser
       parameters:
       - description: User ID
+        format: uuid
         in: path
         name: id
         required: true
@@ -409,7 +601,23 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/usecase.UserResponseDTO'
+            $ref: '#/definitions/UserResponse'
+        "400":
+          description: INVALID_ID
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: AUTH_TOKEN_MISSING / AUTH_TOKEN_INVALID
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: AUTH_INSUFFICIENT_PRIVILEGES
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: USER_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
       security:
       - BearerAuth: []
       summary: Get user by ID
@@ -421,6 +629,7 @@ paths:
       operationId: updateUser
       parameters:
       - description: User ID
+        format: uuid
         in: path
         name: id
         required: true
@@ -430,14 +639,38 @@ paths:
         name: user
         required: true
         schema:
-          $ref: '#/definitions/usecase.UserUpdateDTO'
+          $ref: '#/definitions/UserUpdateRequest'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/usecase.UserResponseDTO'
+            $ref: '#/definitions/UserResponse'
+        "400":
+          description: INVALID_ID / INVALID_JSON / VALIDATION_FAILED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: AUTH_TOKEN_MISSING / AUTH_TOKEN_INVALID
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: AUTH_INSUFFICIENT_PRIVILEGES / INSUFFICIENT_ROLE
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: USER_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: USER_PHONE_TAKEN / LAST_SUPERUSER / STALE_WRITE
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "413":
+          description: REQUEST_TOO_LARGE
+          schema:
+            $ref: '#/definitions/ErrorResponse'
       security:
       - BearerAuth: []
       summary: Update user (admin only)
@@ -452,7 +685,15 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/usecase.UserResponseDTO'
+            $ref: '#/definitions/UserResponse'
+        "401":
+          description: AUTH_TOKEN_MISSING / AUTH_TOKEN_INVALID
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: USER_NOT_FOUND (account deleted after the token was issued)
+          schema:
+            $ref: '#/definitions/ErrorResponse'
       security:
       - BearerAuth: []
       summary: Get current user profile
@@ -461,6 +702,9 @@ paths:
     patch:
       consumes:
       - application/json
+      description: Changing the password requires current_password; a wrong or missing
+        one is a 400 VALIDATION_FAILED with field current_password (not 401, which
+        clients treat as an expired session).
       operationId: updateMe
       parameters:
       - description: Fields to update
@@ -468,14 +712,34 @@ paths:
         name: user
         required: true
         schema:
-          $ref: '#/definitions/usecase.UserSelfUpdateDTO'
+          $ref: '#/definitions/UserSelfUpdateRequest'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/usecase.UserResponseDTO'
+            $ref: '#/definitions/UserResponse'
+        "400":
+          description: INVALID_JSON / VALIDATION_FAILED
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: AUTH_TOKEN_MISSING / AUTH_TOKEN_INVALID
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: USER_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: USER_PHONE_TAKEN / STALE_WRITE
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "413":
+          description: REQUEST_TOO_LARGE
+          schema:
+            $ref: '#/definitions/ErrorResponse'
       security:
       - BearerAuth: []
       summary: Update own profile
@@ -496,7 +760,19 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/usecase.UserResponseDTO'
+            $ref: '#/definitions/UserResponse'
+        "401":
+          description: AUTH_TOKEN_MISSING / AUTH_TOKEN_INVALID
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: AUTH_INSUFFICIENT_PRIVILEGES
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: USER_NOT_FOUND
+          schema:
+            $ref: '#/definitions/ErrorResponse'
       security:
       - BearerAuth: []
       summary: Get user by phone
@@ -511,7 +787,15 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/domain.UserStats'
+            $ref: '#/definitions/UserStats'
+        "401":
+          description: AUTH_TOKEN_MISSING / AUTH_TOKEN_INVALID
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: AUTH_INSUFFICIENT_PRIVILEGES
+          schema:
+            $ref: '#/definitions/ErrorResponse'
       security:
       - BearerAuth: []
       summary: Get user statistics

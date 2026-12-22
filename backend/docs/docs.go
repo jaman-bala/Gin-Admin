@@ -28,25 +28,36 @@ const docTemplate = `{
                 "tags": [
                     "audit"
                 ],
-                "summary": "Get all user actions",
+                "summary": "List audit log entries (paginated)",
                 "operationId": "getAuditLogs",
                 "parameters": [
                     {
+                        "minimum": 1,
                         "type": "integer",
                         "default": 1,
-                        "description": "Page number",
+                        "description": "Page number (\u003e= 1)",
                         "name": "page",
                         "in": "query"
                     },
                     {
+                        "maximum": 100,
+                        "minimum": 1,
                         "type": "integer",
                         "default": 10,
-                        "description": "Items per page",
+                        "description": "Items per page (1..100)",
                         "name": "limit",
                         "in": "query"
                     },
                     {
                         "type": "string",
+                        "example": "-created_at",
+                        "description": "Allowed: created_at, '-' prefix = descending. Default: -created_at",
+                        "name": "sort",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
                         "description": "Filter by entity ID",
                         "name": "entity_id",
                         "in": "query"
@@ -56,7 +67,25 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/usecase.AuditLogListResponse"
+                            "$ref": "#/definitions/AuditLogList"
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED (bad page, limit, sort or entity_id)",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "AUTH_TOKEN_MISSING / AUTH_TOKEN_INVALID",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "AUTH_INSUFFICIENT_PRIVILEGES",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
                         }
                     }
                 }
@@ -82,7 +111,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/usecase.LoginRequestDTO"
+                            "$ref": "#/definitions/LoginRequest"
                         }
                     }
                 ],
@@ -90,16 +119,37 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/usecase.LoginResponseDTO"
+                            "$ref": "#/definitions/LoginResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "INVALID_JSON / VALIDATION_FAILED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
                         }
                     },
                     "401": {
-                        "description": "Unauthorized",
+                        "description": "INVALID_CREDENTIALS",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "ACCOUNT_BLOCKED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "413": {
+                        "description": "REQUEST_TOO_LARGE",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "TOO_MANY_ATTEMPTS (per account) / RATE_LIMIT_EXCEEDED (per IP, with Retry-After)",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
                         }
                     }
                 }
@@ -112,7 +162,11 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Revokes the bearer access token and, best effort, the optional refresh token.",
                 "consumes": [
+                    "application/json"
+                ],
+                "produces": [
                     "application/json"
                 ],
                 "tags": [
@@ -126,18 +180,18 @@ const docTemplate = `{
                         "name": "body",
                         "in": "body",
                         "schema": {
-                            "$ref": "#/definitions/usecase.LogoutRequestDTO"
+                            "$ref": "#/definitions/LogoutRequest"
                         }
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "OK",
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "AUTH_TOKEN_MISSING / INVALID_TOKEN",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/ErrorResponse"
                         }
                     }
                 }
@@ -145,6 +199,7 @@ const docTemplate = `{
         },
         "/api/v1/auth/refresh": {
             "post": {
+                "description": "Rotates the pair: the submitted refresh token is revoked.",
                 "consumes": [
                     "application/json"
                 ],
@@ -163,7 +218,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/usecase.RefreshTokenRequest"
+                            "$ref": "#/definitions/RefreshTokenRequest"
                         }
                     }
                 ],
@@ -171,16 +226,31 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/usecase.LoginResponseDTO"
+                            "$ref": "#/definitions/TokenResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "INVALID_JSON / VALIDATION_FAILED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
                         }
                     },
                     "401": {
-                        "description": "Unauthorized",
+                        "description": "INVALID_TOKEN",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "ACCOUNT_BLOCKED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "USER_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
                         }
                     }
                 }
@@ -199,21 +269,31 @@ const docTemplate = `{
                 "tags": [
                     "users"
                 ],
-                "summary": "Get all users with pagination",
+                "summary": "List users (paginated, sortable, filterable)",
                 "operationId": "listUsers",
                 "parameters": [
                     {
+                        "minimum": 1,
                         "type": "integer",
                         "default": 1,
-                        "description": "Page number",
+                        "description": "Page number (\u003e= 1)",
                         "name": "page",
                         "in": "query"
                     },
                     {
+                        "maximum": 100,
+                        "minimum": 1,
                         "type": "integer",
                         "default": 10,
-                        "description": "Items per page",
+                        "description": "Items per page (1..100)",
                         "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "example": "last_name,-created_at",
+                        "description": "Comma-separated fields, '-' prefix = descending, max 3. Allowed: created_at, last_name, first_name, phone. Default: -created_at",
+                        "name": "sort",
                         "in": "query"
                     },
                     {
@@ -224,7 +304,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "boolean",
-                        "description": "Filter by active status",
+                        "description": "Filter by active status (true or false only)",
                         "name": "is_active",
                         "in": "query"
                     }
@@ -233,7 +313,25 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/usecase.UserListResponse"
+                            "$ref": "#/definitions/UserList"
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED (bad page, limit, sort or is_active)",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "AUTH_TOKEN_MISSING / AUTH_TOKEN_INVALID",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "AUTH_INSUFFICIENT_PRIVILEGES",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
                         }
                     }
                 }
@@ -262,7 +360,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/usecase.UserRequestDTO"
+                            "$ref": "#/definitions/UserCreateRequest"
                         }
                     }
                 ],
@@ -270,7 +368,37 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/usecase.UserResponseDTO"
+                            "$ref": "#/definitions/UserResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "INVALID_JSON / VALIDATION_FAILED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "AUTH_TOKEN_MISSING / AUTH_TOKEN_INVALID",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "AUTH_INSUFFICIENT_PRIVILEGES / INSUFFICIENT_ROLE",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "USER_PHONE_TAKEN",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "413": {
+                        "description": "REQUEST_TOO_LARGE",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
                         }
                     }
                 }
@@ -295,7 +423,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/usecase.UserResponseDTO"
+                            "$ref": "#/definitions/UserResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "AUTH_TOKEN_MISSING / AUTH_TOKEN_INVALID",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "USER_NOT_FOUND (account deleted after the token was issued)",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
                         }
                     }
                 }
@@ -306,6 +446,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Changing the password requires current_password; a wrong or missing one is a 400 VALIDATION_FAILED with field current_password (not 401, which clients treat as an expired session).",
                 "consumes": [
                     "application/json"
                 ],
@@ -324,7 +465,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/usecase.UserSelfUpdateDTO"
+                            "$ref": "#/definitions/UserSelfUpdateRequest"
                         }
                     }
                 ],
@@ -332,7 +473,37 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/usecase.UserResponseDTO"
+                            "$ref": "#/definitions/UserResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "INVALID_JSON / VALIDATION_FAILED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "AUTH_TOKEN_MISSING / AUTH_TOKEN_INVALID",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "USER_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "USER_PHONE_TAKEN / STALE_WRITE",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "413": {
+                        "description": "REQUEST_TOO_LARGE",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
                         }
                     }
                 }
@@ -366,7 +537,25 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/usecase.UserResponseDTO"
+                            "$ref": "#/definitions/UserResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "AUTH_TOKEN_MISSING / AUTH_TOKEN_INVALID",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "AUTH_INSUFFICIENT_PRIVILEGES",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "USER_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
                         }
                     }
                 }
@@ -391,7 +580,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/domain.UserStats"
+                            "$ref": "#/definitions/UserStats"
+                        }
+                    },
+                    "401": {
+                        "description": "AUTH_TOKEN_MISSING / AUTH_TOKEN_INVALID",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "AUTH_INSUFFICIENT_PRIVILEGES",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
                         }
                     }
                 }
@@ -415,6 +616,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
+                        "format": "uuid",
                         "description": "User ID",
                         "name": "id",
                         "in": "path",
@@ -425,7 +627,31 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/usecase.UserResponseDTO"
+                            "$ref": "#/definitions/UserResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "INVALID_ID",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "AUTH_TOKEN_MISSING / AUTH_TOKEN_INVALID",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "AUTH_INSUFFICIENT_PRIVILEGES",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "USER_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
                         }
                     }
                 }
@@ -436,6 +662,10 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Soft delete. Deleting an unknown or already deleted user is 404.",
+                "produces": [
+                    "application/json"
+                ],
                 "tags": [
                     "users"
                 ],
@@ -444,6 +674,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
+                        "format": "uuid",
                         "description": "User ID",
                         "name": "id",
                         "in": "path",
@@ -451,13 +682,37 @@ const docTemplate = `{
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "OK",
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "INVALID_ID",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "AUTH_TOKEN_MISSING / AUTH_TOKEN_INVALID",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "AUTH_INSUFFICIENT_PRIVILEGES / INSUFFICIENT_ROLE",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "USER_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "LAST_SUPERUSER",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
                         }
                     }
                 }
@@ -482,6 +737,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
+                        "format": "uuid",
                         "description": "User ID",
                         "name": "id",
                         "in": "path",
@@ -493,7 +749,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/usecase.UserUpdateDTO"
+                            "$ref": "#/definitions/UserUpdateRequest"
                         }
                     }
                 ],
@@ -501,7 +757,43 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/usecase.UserResponseDTO"
+                            "$ref": "#/definitions/UserResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "INVALID_ID / INVALID_JSON / VALIDATION_FAILED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "AUTH_TOKEN_MISSING / AUTH_TOKEN_INVALID",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "AUTH_INSUFFICIENT_PRIVILEGES / INSUFFICIENT_ROLE",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "USER_NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "USER_PHONE_TAKEN / LAST_SUPERUSER / STALE_WRITE",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "413": {
+                        "description": "REQUEST_TOO_LARGE",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
                         }
                     }
                 }
@@ -537,108 +829,7 @@ const docTemplate = `{
         }
     },
     "definitions": {
-        "domain.Role": {
-            "type": "string",
-            "enum": [
-                "superuser",
-                "admin",
-                "user"
-            ],
-            "x-enum-varnames": [
-                "RoleSuperuser",
-                "RoleAdmin",
-                "RoleUser"
-            ]
-        },
-        "domain.UserStats": {
-            "type": "object",
-            "properties": {
-                "active": {
-                    "type": "integer"
-                },
-                "admins": {
-                    "type": "integer"
-                },
-                "inactive": {
-                    "type": "integer"
-                },
-                "newThisMonth": {
-                    "type": "integer"
-                },
-                "total": {
-                    "type": "integer"
-                }
-            }
-        },
-        "usecase.AuditLogListResponse": {
-            "type": "object",
-            "properties": {
-                "limit": {
-                    "type": "integer"
-                },
-                "logs": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/usecase.ResponseDTO"
-                    }
-                },
-                "page": {
-                    "type": "integer"
-                },
-                "total": {
-                    "type": "integer"
-                }
-            }
-        },
-        "usecase.LoginRequestDTO": {
-            "type": "object",
-            "required": [
-                "password",
-                "phone"
-            ],
-            "properties": {
-                "password": {
-                    "type": "string",
-                    "example": "Password123"
-                },
-                "phone": {
-                    "type": "string",
-                    "example": "+996500500500"
-                }
-            }
-        },
-        "usecase.LoginResponseDTO": {
-            "type": "object",
-            "properties": {
-                "access_token": {
-                    "type": "string"
-                },
-                "message": {
-                    "type": "string"
-                },
-                "refresh_token": {
-                    "type": "string"
-                }
-            }
-        },
-        "usecase.LogoutRequestDTO": {
-            "type": "object",
-            "properties": {
-                "refresh_token": {
-                    "type": "string"
-                }
-            }
-        },
-        "usecase.RefreshTokenRequest": {
-            "type": "object",
-            "properties": {
-                "refresh_token": {
-                    "type": "string",
-                    "example": "refresh_token"
-                }
-            }
-        },
-        "usecase.ResponseDTO": {
+        "AuditLog": {
             "type": "object",
             "properties": {
                 "action": {
@@ -673,9 +864,15 @@ const docTemplate = `{
                 }
             }
         },
-        "usecase.UserListResponse": {
+        "AuditLogList": {
             "type": "object",
             "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/AuditLog"
+                    }
+                },
                 "limit": {
                     "type": "integer"
                 },
@@ -684,16 +881,181 @@ const docTemplate = `{
                 },
                 "total": {
                     "type": "integer"
-                },
-                "users": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/usecase.UserResponseDTO"
-                    }
                 }
             }
         },
-        "usecase.UserRequestDTO": {
+        "AuthUser": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "deleted_at": {
+                    "type": "string"
+                },
+                "first_name": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "is_active": {
+                    "type": "boolean"
+                },
+                "last_name": {
+                    "type": "string"
+                },
+                "middle_name": {
+                    "type": "string"
+                },
+                "phone": {
+                    "type": "string"
+                },
+                "photo": {
+                    "type": "string"
+                },
+                "role": {
+                    "$ref": "#/definitions/Role"
+                },
+                "telegram": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "ErrorBody": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "description": "Code is stable and machine-readable; clients branch on it.",
+                    "type": "string",
+                    "example": "VALIDATION_FAILED"
+                },
+                "details": {
+                    "description": "Details lists the rejected fields; present only for input errors.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/FieldError"
+                    }
+                },
+                "message": {
+                    "description": "Message is human-readable and may change; do not parse it.",
+                    "type": "string",
+                    "example": "request validation failed"
+                },
+                "request_id": {
+                    "description": "RequestID matches the X-Request-ID response header; quote it in bug reports.",
+                    "type": "string",
+                    "example": "0198f6c2-7b1e-7a2b-8c3d-1234567890ab"
+                }
+            }
+        },
+        "ErrorResponse": {
+            "type": "object",
+            "properties": {
+                "error": {
+                    "$ref": "#/definitions/ErrorBody"
+                }
+            }
+        },
+        "FieldError": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "description": "Code is the rule that failed (validator tag such as \"required\", or\n\"invalid\" / \"type\").",
+                    "type": "string",
+                    "example": "required"
+                },
+                "field": {
+                    "description": "Field is the JSON field or query parameter name.",
+                    "type": "string",
+                    "example": "phone"
+                },
+                "message": {
+                    "description": "Message is a short human-readable explanation.",
+                    "type": "string",
+                    "example": "is required"
+                }
+            }
+        },
+        "LoginRequest": {
+            "type": "object",
+            "required": [
+                "password",
+                "phone"
+            ],
+            "properties": {
+                "password": {
+                    "type": "string",
+                    "example": "Password123"
+                },
+                "phone": {
+                    "type": "string",
+                    "example": "+996500500500"
+                }
+            }
+        },
+        "LoginResponse": {
+            "type": "object",
+            "properties": {
+                "access_token": {
+                    "type": "string"
+                },
+                "refresh_token": {
+                    "type": "string"
+                }
+            }
+        },
+        "LogoutRequest": {
+            "type": "object",
+            "properties": {
+                "refresh_token": {
+                    "type": "string"
+                }
+            }
+        },
+        "RefreshTokenRequest": {
+            "type": "object",
+            "properties": {
+                "refresh_token": {
+                    "type": "string",
+                    "example": "refresh_token"
+                }
+            }
+        },
+        "Role": {
+            "type": "string",
+            "enum": [
+                "superuser",
+                "admin",
+                "user"
+            ],
+            "x-enum-varnames": [
+                "RoleSuperuser",
+                "RoleAdmin",
+                "RoleUser"
+            ]
+        },
+        "TokenResponse": {
+            "type": "object",
+            "properties": {
+                "access_token": {
+                    "type": "string"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "refresh_token": {
+                    "type": "string"
+                },
+                "user": {
+                    "$ref": "#/definitions/AuthUser"
+                }
+            }
+        },
+        "UserCreateRequest": {
             "type": "object",
             "required": [
                 "first_name",
@@ -733,7 +1095,27 @@ const docTemplate = `{
                 }
             }
         },
-        "usecase.UserResponseDTO": {
+        "UserList": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/UserResponse"
+                    }
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "page": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "UserResponse": {
             "type": "object",
             "properties": {
                 "created_at": {
@@ -764,7 +1146,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "role": {
-                    "$ref": "#/definitions/domain.Role"
+                    "$ref": "#/definitions/Role"
                 },
                 "telegram": {
                     "type": "string"
@@ -774,7 +1156,7 @@ const docTemplate = `{
                 }
             }
         },
-        "usecase.UserSelfUpdateDTO": {
+        "UserSelfUpdateRequest": {
             "type": "object",
             "properties": {
                 "current_password": {
@@ -801,7 +1183,27 @@ const docTemplate = `{
                 }
             }
         },
-        "usecase.UserUpdateDTO": {
+        "UserStats": {
+            "type": "object",
+            "properties": {
+                "active": {
+                    "type": "integer"
+                },
+                "admins": {
+                    "type": "integer"
+                },
+                "inactive": {
+                    "type": "integer"
+                },
+                "new_this_month": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "UserUpdateRequest": {
             "type": "object",
             "properties": {
                 "first_name": {

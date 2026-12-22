@@ -4,11 +4,12 @@ import (
 	"context"
 	stdErrors "errors"
 	"fmt"
+	authdomain "github.com/jaman-bala/Gin-Admin/backend/internal/modules/auth/domain"
 	"github.com/jaman-bala/Gin-Admin/backend/internal/modules/auth/token"
 	userdomain "github.com/jaman-bala/Gin-Admin/backend/internal/modules/user/domain"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/apperr"
 	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/hash"
 	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/phone"
-	"github.com/jaman-bala/Gin-Admin/backend/pkg/errors"
 	"log/slog"
 	"time"
 
@@ -95,7 +96,7 @@ func (uc *usecase) Login(ctx context.Context, req LoginRequestDTO) (*LoginRespon
 			// Fail open: a Redis outage must not lock everyone out.
 			slog.Warn("account login limiter unavailable, failing open", "error", err)
 		case n > accountMaxFailures:
-			return nil, errors.ErrTooManyAttempts
+			return nil, authdomain.ErrTooManyAttempts
 		default:
 			reserved = true
 		}
@@ -113,18 +114,18 @@ func (uc *usecase) Login(ctx context.Context, req LoginRequestDTO) (*LoginRespon
 func (uc *usecase) authenticate(ctx context.Context, req LoginRequestDTO) (*LoginResponseDTO, error) {
 	u, err := uc.userRepo.FindByPhone(ctx, req.Phone)
 	if err != nil {
-		if stdErrors.Is(err, errors.ErrUserNotFound) {
+		if stdErrors.Is(err, userdomain.ErrUserNotFound) {
 			_ = hash.CheckPassword(dummyHash, req.Password)
-			return nil, errors.ErrInvalidCredentials
+			return nil, authdomain.ErrInvalidCredentials
 		}
 		// Infrastructure failure must surface as 500, not "wrong password".
 		return nil, fmt.Errorf("login: find user: %w", err)
 	}
 	if !u.IsActive {
-		return nil, errors.ErrAccountBlocked
+		return nil, userdomain.ErrAccountBlocked
 	}
 	if err := u.CheckPassword(req.Password); err != nil {
-		return nil, errors.ErrInvalidCredentials
+		return nil, authdomain.ErrInvalidCredentials
 	}
 
 	pair, err := uc.tokenService.GenerateTokenPair(ctx, u.ID.String(), string(u.Role), u.IsActive, uc.accessExpiry, uc.refreshExpiry)
@@ -135,7 +136,6 @@ func (uc *usecase) authenticate(ctx context.Context, req LoginRequestDTO) (*Logi
 	return &LoginResponseDTO{
 		AccessToken:  pair.AccessToken,
 		RefreshToken: pair.RefreshToken,
-		Message:      "Success authorization",
 	}, nil
 }
 
@@ -145,7 +145,7 @@ func (uc *usecase) Logout(ctx context.Context, accessToken, refreshToken string)
 		return err
 	}
 	if info.Type != "access" {
-		return errors.ErrInvalidToken
+		return authdomain.ErrInvalidToken
 	}
 	if err := uc.tokenService.BlacklistToken(ctx, accessToken, info.ExpiresAt); err != nil {
 		return err
@@ -169,12 +169,12 @@ func (uc *usecase) RefreshToken(ctx context.Context, refreshToken string) (*Toke
 		return nil, err
 	}
 	if info.Type != "refresh" {
-		return nil, errors.ErrInvalidToken
+		return nil, authdomain.ErrInvalidToken
 	}
 
 	userID, err := uuid.Parse(info.UserID)
 	if err != nil {
-		return nil, errors.ErrInvalidUUID
+		return nil, apperr.ErrInvalidID
 	}
 
 	u, err := uc.userRepo.GetID(ctx, userID)
@@ -182,7 +182,7 @@ func (uc *usecase) RefreshToken(ctx context.Context, refreshToken string) (*Toke
 		return nil, err
 	}
 	if !u.IsActive {
-		return nil, errors.ErrAccountBlocked
+		return nil, userdomain.ErrAccountBlocked
 	}
 
 	// Invalidate the old refresh token before issuing a new pair.
@@ -211,7 +211,6 @@ func (uc *usecase) RefreshToken(ctx context.Context, refreshToken string) (*Toke
 		RefreshToken: pair.RefreshToken,
 		User:         AuthUserFromDomain(u, photoURL),
 		ExpiresAt:    pair.AccessExpiry,
-		Message:      "Token refreshed successfully",
 	}, nil
 }
 
@@ -223,11 +222,11 @@ func (uc *usecase) GetUserInfoFromToken(ctx context.Context, tokenString string)
 		return nil, err
 	}
 	if info.Type != "access" {
-		return nil, errors.ErrInvalidToken
+		return nil, authdomain.ErrInvalidToken
 	}
 	userID, err := uuid.Parse(info.UserID)
 	if err != nil {
-		return nil, errors.ErrInvalidUUID
+		return nil, apperr.ErrInvalidID
 	}
 	return &userdomain.User{
 		ID:       userID,

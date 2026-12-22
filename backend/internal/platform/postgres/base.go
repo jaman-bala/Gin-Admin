@@ -4,6 +4,9 @@ import (
 	"context"
 	stdErrors "errors"
 	"fmt"
+	"strings"
+
+	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/paging"
 
 	"github.com/jmoiron/sqlx"
 	"github.com/lib/pq"
@@ -35,16 +38,17 @@ func (b Base) Q(ctx context.Context) sqlx.ExtContext {
 //
 // where must be either empty or start with " WHERE" and use $1..$n
 // placeholders matching args; LIMIT and OFFSET are appended as the next two
-// placeholders.
+// placeholders. orderBy must come from OrderBy (whitelisted columns only).
+//
+// httpx.ParseListQuery already rejects out-of-range page/limit; the bounds
+// below are only the last line of defence for callers that skip it (a
+// negative OFFSET is an SQL error, an unbounded LIMIT a memory problem).
 func (b Base) SelectPage[Row any](ctx context.Context, table, where, orderBy string, page, limit int, args ...any) ([]Row, int64, error) {
 	if page < 1 {
 		page = 1
 	}
-	if limit < 1 {
-		limit = 10
-	}
-	if limit > 100 {
-		limit = 100
+	if limit < 1 || limit > paging.MaxLimit {
+		limit = paging.MaxLimit
 	}
 
 	q := b.Q(ctx)
@@ -64,6 +68,35 @@ func (b Base) SelectPage[Row any](ctx context.Context, table, where, orderBy str
 		return nil, 0, err
 	}
 	return rows, total, nil
+}
+
+// OrderBy builds an ORDER BY body (without the keywords) from sort keys.
+// Only columns from the whitelist (API field -> SQL column) ever reach the
+// SQL text; unknown fields are skipped as defence in depth (the handler has
+// already rejected them), so client input can never be interpolated. An empty
+// result falls back to fallback. tieBreaker (a unique column such as
+// "id DESC") is always appended last so rows with equal sort values keep a
+// stable order across pages; without it LIMIT/OFFSET may repeat or skip rows.
+func OrderBy(sort []paging.Sort, columns map[string]string, fallback, tieBreaker string) string {
+	parts := make([]string, 0, len(sort)+2)
+	for _, s := range sort {
+		col, ok := columns[s.Field]
+		if !ok {
+			continue
+		}
+		if s.Desc {
+			parts = append(parts, col+" DESC")
+		} else {
+			parts = append(parts, col+" ASC")
+		}
+	}
+	if len(parts) == 0 && fallback != "" {
+		parts = append(parts, fallback)
+	}
+	if tieBreaker != "" {
+		parts = append(parts, tieBreaker)
+	}
+	return strings.Join(parts, ", ")
 }
 
 // MapSlice converts a slice of DB rows into domain values, typically using a

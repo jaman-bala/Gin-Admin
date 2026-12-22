@@ -85,6 +85,28 @@ func TestLoginRateLimit_BlocksAfterMaxFailures(t *testing.T) {
 	}
 }
 
+func TestLoginRateLimit_BlockedResponseIsTheEnvelopeWithRetryAfter(t *testing.T) {
+	l := newLimiter()
+	r := gin.New()
+	r.POST("/login", LoginRateLimitMiddleware(l), func(c *gin.Context) { c.Status(http.StatusUnauthorized) })
+	var w *httptest.ResponseRecorder
+	for i := int64(0); i <= loginIPMaxFailures; i++ {
+		req := httptest.NewRequest(http.MethodPost, "/login", nil)
+		req.RemoteAddr = "203.0.113.50:1"
+		w = httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+	}
+	if w.Code != http.StatusTooManyRequests {
+		t.Fatalf("status = %d, want 429", w.Code)
+	}
+	if got := envelope(t, w).Code; got != "RATE_LIMIT_EXCEEDED" {
+		t.Errorf("code = %q, want RATE_LIMIT_EXCEEDED", got)
+	}
+	if got := w.Header().Get("Retry-After"); got != "900" {
+		t.Errorf("Retry-After = %q, want 900", got)
+	}
+}
+
 // The original bypass. An attacker with a valid account of their own
 // interleaves it with guesses; the counter must keep growing.
 func TestLoginRateLimit_SuccessDoesNotResetTheCounter(t *testing.T) {

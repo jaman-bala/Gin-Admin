@@ -89,7 +89,10 @@ internal/
     postgres/          connection, migrations, TxManager, Base repo helpers
     redis/             cache client (Lua counters for rate limits)
     seaweedfs/         object storage (S3 API)
-    httpx/             RespondError, ParsePagination, context keys, Guards
+    apperr/            error model: Kind, code, message, field details (stdlib only)
+    paging/            list query (page, limit, sort) shared by handlers and repos
+    httpx/             error envelope (RespondError), BindJSON, ParseListQuery,
+                       QueryBool/QueryUUID, context keys, Guards
       middleware/      request id, metrics, metrics auth, body limit
     tx/ jwt/ hash/ phone/ validator/ logger/
   modules/
@@ -100,7 +103,6 @@ internal/
     analytics/         dashboard statistics
     file/              uploads and presigned URLs (no routes)
   archtest/            test that enforces the dependency rules below
-pkg/errors/            sentinel error values
 migrations/            goose SQL files
 docs/                  generated Swagger/OpenAPI spec
 ```
@@ -139,26 +141,33 @@ never call infrastructure directly.
 
 ## API overview
 
-| Method | Path | Auth | Description |
-|---|---|---|---|
-| POST | `/api/v1/auth/login` | — | Login, returns token pair |
-| POST | `/api/v1/auth/logout` | Bearer | Blacklist tokens |
-| POST | `/api/v1/auth/refresh` | — | Refresh access token |
-| GET | `/api/v1/users/me` | Bearer | Own profile |
-| PATCH | `/api/v1/users/me` | Bearer | Partial update of own profile |
-| GET | `/api/v1/users` | Admin | List users (paginated, search) |
-| POST | `/api/v1/users` | Admin | Create user |
-| PATCH | `/api/v1/users/:id` | Admin | Update user |
-| DELETE | `/api/v1/users/:id` | Admin | Soft-delete user |
-| GET | `/api/v1/users/stats` | Admin | Analytics (total, active, admins, new) |
-| GET | `/api/v1/audit` | Admin | Audit log (paginated) |
-| GET | `/health` | — | Health check (db, redis, storage); 503 when degraded |
+Errors, validation, list parameters and status codes follow
+[API conventions](../docs/guidelines/api.md): every error is
+`{"error": {"code", "message", "details", "request_id"}}`.
+
+| Method | Path | Auth | Success | Description |
+|---|---|---|---|---|
+| POST | `/api/v1/auth/login` | — | 200 | Login, returns token pair |
+| POST | `/api/v1/auth/logout` | Bearer | 204 | Blacklist tokens |
+| POST | `/api/v1/auth/refresh` | — | 200 | Rotate the token pair |
+| GET | `/api/v1/users/me` | Bearer | 200 | Own profile |
+| PATCH | `/api/v1/users/me` | Bearer | 200 | Partial update of own profile |
+| GET | `/api/v1/users` | Admin | 200 | List users: `page`, `limit`, `sort`, `search`, `is_active` |
+| POST | `/api/v1/users` | Admin | 201 | Create user |
+| GET | `/api/v1/users/:id` | Admin | 200 | Get user |
+| PATCH | `/api/v1/users/:id` | Admin | 200 | Update user |
+| DELETE | `/api/v1/users/:id` | Admin | 204 | Soft-delete user |
+| GET | `/api/v1/users/stats` | Admin | 200 | Analytics (total, active, inactive, admins, new_this_month) |
+| GET | `/api/v1/audit` | Admin | 200 | Audit log: `page`, `limit`, `sort`, `entity_id` |
+| GET | `/health` | — | 200 | Health check (db, redis, storage); 503 when degraded |
 
 Full interactive docs: `http://localhost:<SERVER_PORT>/docs`
 
 ## Middleware chain
 
-All requests: `RequestID → Metrics → CORS → BodySizeLimit`
+All requests: `RequestID → Logger → Recovery → Metrics → CORS → BodySizeLimit`.
+Unknown routes answer `404 ROUTE_NOT_FOUND`, a wrong method on a known route
+`405 METHOD_NOT_ALLOWED`, a panic `500 INTERNAL_ERROR` (all in the envelope).
 
 - `/api/v1/auth/*`: `AuditMid` (`/login` adds `LoginRateLimit`, `/me` adds `AuthMid`)
 - `/api/v1/users/*`: `AuthMid → AuditMid`; admin routes add `RequireRoleLevel(admin)`

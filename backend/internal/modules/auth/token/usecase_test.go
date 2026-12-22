@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
+	authdomain "github.com/jaman-bala/Gin-Admin/backend/internal/modules/auth/domain"
 	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/jwt"
-	appErrors "github.com/jaman-bala/Gin-Admin/backend/pkg/errors"
 
 	jwtlib "github.com/golang-jwt/jwt/v5"
 )
@@ -126,7 +126,7 @@ func TestGetTokenInfo_Rejects(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			info, err := uc.GetTokenInfo(ctx, tc.token)
-			if !errors.Is(err, appErrors.ErrInvalidToken) {
+			if !errors.Is(err, authdomain.ErrInvalidToken) {
 				t.Fatalf("err = %v, want ErrInvalidToken", err)
 			}
 			if info != nil {
@@ -150,7 +150,7 @@ func TestBlacklistToken_RevokesToken(t *testing.T) {
 		t.Fatalf("BlacklistToken: %v", err)
 	}
 
-	if _, err := uc.GetTokenInfo(ctx, pair.AccessToken); !errors.Is(err, appErrors.ErrInvalidToken) {
+	if _, err := uc.GetTokenInfo(ctx, pair.AccessToken); !errors.Is(err, authdomain.ErrInvalidToken) {
 		t.Errorf("blacklisted access token: err = %v, want ErrInvalidToken", err)
 	}
 	if _, err := uc.GetTokenInfo(ctx, pair.RefreshToken); err != nil {
@@ -199,12 +199,12 @@ func TestBlacklistToken_Errors(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("empty token", func(t *testing.T) {
-		if err := newUC(newMemRepo()).BlacklistToken(ctx, "", time.Now()); !errors.Is(err, appErrors.ErrInvalidToken) {
+		if err := newUC(newMemRepo()).BlacklistToken(ctx, "", time.Now()); !errors.Is(err, authdomain.ErrInvalidToken) {
 			t.Errorf("err = %v, want ErrInvalidToken", err)
 		}
 	})
 	t.Run("malformed token", func(t *testing.T) {
-		if err := newUC(newMemRepo()).BlacklistToken(ctx, "garbage", time.Now()); !errors.Is(err, appErrors.ErrInvalidToken) {
+		if err := newUC(newMemRepo()).BlacklistToken(ctx, "garbage", time.Now()); !errors.Is(err, authdomain.ErrInvalidToken) {
 			t.Errorf("err = %v, want ErrInvalidToken", err)
 		}
 	})
@@ -234,7 +234,7 @@ func TestGetTokenInfo_BlacklistLookupFailureIsNotSilentlyAllowed(t *testing.T) {
 	if !errors.Is(err, boom) {
 		t.Errorf("err = %v, want it to wrap the storage error", err)
 	}
-	if errors.Is(err, appErrors.ErrInvalidToken) {
+	if errors.Is(err, authdomain.ErrInvalidToken) {
 		t.Error("an infrastructure failure must not be reported as an invalid token (client would see 401 instead of 5xx)")
 	}
 }

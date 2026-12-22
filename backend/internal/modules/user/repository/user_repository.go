@@ -6,8 +6,8 @@ import (
 	stdErrors "errors"
 	"fmt"
 	userdomain "github.com/jaman-bala/Gin-Admin/backend/internal/modules/user/domain"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/apperr"
 	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/postgres"
-	"github.com/jaman-bala/Gin-Admin/backend/pkg/errors"
 	"sort"
 	"strings"
 	"time"
@@ -27,6 +27,24 @@ var patchableUserColumns = map[string]struct{}{
 	"telegram":    {},
 	"is_active":   {},
 }
+
+// userSortColumns whitelists the API sort fields (see
+// userdomain.FilterParams) and maps them to columns. Only these strings ever
+// reach ORDER BY.
+var userSortColumns = map[string]string{
+	"created_at": "created_at",
+	"last_name":  "last_name",
+	"first_name": "first_name",
+	"phone":      "phone",
+}
+
+const (
+	// The default listing matches ix_users_live_created_at. id is UUIDv7
+	// (time-ordered), so "id DESC" as the tie-breaker keeps newest-first
+	// among equal timestamps and makes paging stable for every sort.
+	userDefaultOrder = "created_at DESC"
+	userTieBreaker   = "id DESC"
+)
 
 // UserDB represents the user record in the database.
 type UserDB struct {
@@ -101,15 +119,17 @@ func (r *userRepository) Create(ctx context.Context, u *userdomain.User) error {
 	dbModel := fromUserEntity(u)
 	_, err := sqlx.NamedExecContext(ctx, r.Q(ctx), query, dbModel)
 	if err != nil {
+		// The only unique index besides the PK (a fresh UUIDv7) is the live
+		// phone index, so a violation here means the phone is taken.
 		if postgres.IsUniqueViolation(err) {
-			return errors.ErrConflict
+			return userdomain.ErrPhoneAlreadyExists
 		}
 		return err
 	}
 	return nil
 }
 
-func (r *userRepository) GetWithFilters(ctx context.Context, params userdomain.FilterParams) ([]*userdomain.User, int, error) {
+func (r *userRepository) GetWithFilters(ctx context.Context, params userdomain.FilterParams) ([]*userdomain.User, int64, error) {
 	// Build dynamic WHERE clause
 	where := " WHERE deleted_at IS NULL"
 	args := []any{}
@@ -130,11 +150,12 @@ func (r *userRepository) GetWithFilters(ctx context.Context, params userdomain.F
 		args = append(args, *params.IsActive)
 	}
 
-	usersDB, total, err := r.SelectPage[UserDB](ctx, "users", where, "created_at DESC", params.Page, params.Limit, args...)
+	orderBy := postgres.OrderBy(params.Sort, userSortColumns, userDefaultOrder, userTieBreaker)
+	usersDB, total, err := r.SelectPage[UserDB](ctx, "users", where, orderBy, params.Page, params.Limit, args...)
 	if err != nil {
 		return nil, 0, err
 	}
-	return postgres.MapSlice(usersDB, (*UserDB).ToEntity), int(total), nil
+	return postgres.MapSlice(usersDB, (*UserDB).ToEntity), total, nil
 }
 
 func (r *userRepository) GetID(ctx context.Context, id uuid.UUID) (*userdomain.User, error) {
@@ -143,7 +164,7 @@ func (r *userRepository) GetID(ctx context.Context, id uuid.UUID) (*userdomain.U
 	err := sqlx.GetContext(ctx, r.Q(ctx), &uDB, query, id)
 	if err != nil {
 		if stdErrors.Is(err, sql.ErrNoRows) {
-			return nil, errors.ErrUserNotFound
+			return nil, userdomain.ErrUserNotFound
 		}
 		return nil, err
 	}
@@ -175,7 +196,7 @@ func (r *userRepository) Patch(ctx context.Context, u *userdomain.User) error {
 	result, err := sqlx.NamedExecContext(ctx, r.Q(ctx), query, dbModel)
 	if err != nil {
 		if postgres.IsUniqueViolation(err) {
-			return errors.ErrPhoneAlreadyExists
+			return userdomain.ErrPhoneAlreadyExists
 		}
 		return err
 	}
@@ -184,7 +205,7 @@ func (r *userRepository) Patch(ctx context.Context, u *userdomain.User) error {
 		return err
 	}
 	if rows == 0 {
-		return errors.ErrStaleWrite
+		return apperr.ErrStaleWrite
 	}
 	return nil
 }
@@ -197,7 +218,7 @@ func (r *userRepository) PatchFields(ctx context.Context, id uuid.UUID, fields u
 	cols := make([]string, 0, len(fields))
 	for col := range fields {
 		if _, ok := patchableUserColumns[col]; !ok {
-			return fmt.Errorf("%w: %q", errors.ErrInvalidPatchField, col)
+			return fmt.Errorf("%w: %q", userdomain.ErrInvalidPatchField, col)
 		}
 		cols = append(cols, col)
 	}
@@ -224,7 +245,7 @@ func (r *userRepository) PatchFields(ctx context.Context, id uuid.UUID, fields u
 	_, err := r.Q(ctx).ExecContext(ctx, query, args...)
 	if err != nil {
 		if postgres.IsUniqueViolation(err) {
-			return errors.ErrPhoneAlreadyExists
+			return userdomain.ErrPhoneAlreadyExists
 		}
 		return err
 	}
@@ -256,7 +277,7 @@ func (r *userRepository) FindByPhone(ctx context.Context, phone string) (*userdo
 	err := sqlx.GetContext(ctx, r.Q(ctx), &uDB, query, phone)
 	if err != nil {
 		if stdErrors.Is(err, sql.ErrNoRows) {
-			return nil, errors.ErrUserNotFound
+			return nil, userdomain.ErrUserNotFound
 		}
 		return nil, err
 	}

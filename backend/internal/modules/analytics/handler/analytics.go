@@ -27,6 +27,8 @@ func NewAnalyticsHandler(usecase analyticsusecase.UseCase) *AnalyticsHandler {
 // @Security BearerAuth
 // @Produce json
 // @Success 200 {object} domain.UserStats
+// @Failure 401 {object} httpx.ErrorResponse "AUTH_TOKEN_MISSING / AUTH_TOKEN_INVALID"
+// @Failure 403 {object} httpx.ErrorResponse "AUTH_INSUFFICIENT_PRIVILEGES"
 // @Router /api/v1/users/stats [get]
 func (h *AnalyticsHandler) GetUserStats(c *gin.Context) {
 	ctx := c.Request.Context()

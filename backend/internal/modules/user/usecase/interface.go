@@ -3,13 +3,14 @@ package usecase
 import (
 	"context"
 	filedomain "github.com/jaman-bala/Gin-Admin/backend/internal/modules/file/domain"
+	userdomain "github.com/jaman-bala/Gin-Admin/backend/internal/modules/user/domain"
 
 	"uuid"
 )
 
 // UseCase handles business scenarios for user management.
 type UseCase interface {
-	GetAll(ctx context.Context, page, limit int, search string, isActive *bool) (*UserListResponse, error)
+	GetAll(ctx context.Context, params userdomain.FilterParams) (*UserListResponse, error)
 	Create(ctx context.Context, actor Actor, req UserRequestDTO, photo *filedomain.FileUpload) (*UserResponseDTO, error)
 	GetByID(ctx context.Context, id uuid.UUID) (*UserResponseDTO, error)
 	GetByPhone(ctx context.Context, phone string) (*UserResponseDTO, error)
