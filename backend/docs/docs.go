@@ -56,7 +56,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/auditlog.AuditLogListResponse"
+                            "$ref": "#/definitions/usecase.AuditLogListResponse"
                         }
                     }
                 }
@@ -82,7 +82,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/auth.LoginRequestDTO"
+                            "$ref": "#/definitions/usecase.LoginRequestDTO"
                         }
                     }
                 ],
@@ -90,7 +90,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/auth.LoginResponseDTO"
+                            "$ref": "#/definitions/usecase.LoginResponseDTO"
                         }
                     },
                     "401": {
@@ -126,7 +126,7 @@ const docTemplate = `{
                         "name": "body",
                         "in": "body",
                         "schema": {
-                            "$ref": "#/definitions/auth.LogoutRequestDTO"
+                            "$ref": "#/definitions/usecase.LogoutRequestDTO"
                         }
                     }
                 ],
@@ -163,7 +163,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/auth.RefreshTokenRequest"
+                            "$ref": "#/definitions/usecase.RefreshTokenRequest"
                         }
                     }
                 ],
@@ -171,7 +171,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/auth.LoginResponseDTO"
+                            "$ref": "#/definitions/usecase.LoginResponseDTO"
                         }
                     },
                     "401": {
@@ -233,7 +233,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/user.UserListResponse"
+                            "$ref": "#/definitions/usecase.UserListResponse"
                         }
                     }
                 }
@@ -262,7 +262,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/user.UserRequestDTO"
+                            "$ref": "#/definitions/usecase.UserRequestDTO"
                         }
                     }
                 ],
@@ -270,7 +270,7 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/user.UserResponseDTO"
+                            "$ref": "#/definitions/usecase.UserResponseDTO"
                         }
                     }
                 }
@@ -295,7 +295,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/user.UserResponseDTO"
+                            "$ref": "#/definitions/usecase.UserResponseDTO"
                         }
                     }
                 }
@@ -324,7 +324,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/user.UserSelfUpdateDTO"
+                            "$ref": "#/definitions/usecase.UserSelfUpdateDTO"
                         }
                     }
                 ],
@@ -332,7 +332,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/user.UserResponseDTO"
+                            "$ref": "#/definitions/usecase.UserResponseDTO"
                         }
                     }
                 }
@@ -366,7 +366,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/user.UserResponseDTO"
+                            "$ref": "#/definitions/usecase.UserResponseDTO"
                         }
                     }
                 }
@@ -391,7 +391,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/analytics.UserStats"
+                            "$ref": "#/definitions/domain.UserStats"
                         }
                     }
                 }
@@ -425,7 +425,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/user.UserResponseDTO"
+                            "$ref": "#/definitions/usecase.UserResponseDTO"
                         }
                     }
                 }
@@ -493,7 +493,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/user.UserUpdateDTO"
+                            "$ref": "#/definitions/usecase.UserUpdateDTO"
                         }
                     }
                 ],
@@ -501,7 +501,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/user.UserResponseDTO"
+                            "$ref": "#/definitions/usecase.UserResponseDTO"
                         }
                     }
                 }
@@ -537,32 +537,40 @@ const docTemplate = `{
         }
     },
     "definitions": {
-        "analytics.UserStats": {
+        "domain.Role": {
+            "type": "string",
+            "enum": [
+                "superuser",
+                "admin",
+                "user"
+            ],
+            "x-enum-varnames": [
+                "RoleSuperuser",
+                "RoleAdmin",
+                "RoleUser"
+            ]
+        },
+        "domain.UserStats": {
             "type": "object",
             "properties": {
                 "active": {
-                    "type": "integer",
-                    "format": "int64"
+                    "type": "integer"
                 },
                 "admins": {
-                    "type": "integer",
-                    "format": "int64"
+                    "type": "integer"
                 },
                 "inactive": {
-                    "type": "integer",
-                    "format": "int64"
+                    "type": "integer"
                 },
                 "newThisMonth": {
-                    "type": "integer",
-                    "format": "int64"
+                    "type": "integer"
                 },
                 "total": {
-                    "type": "integer",
-                    "format": "int64"
+                    "type": "integer"
                 }
             }
         },
-        "auditlog.AuditLogListResponse": {
+        "usecase.AuditLogListResponse": {
             "type": "object",
             "properties": {
                 "limit": {
@@ -571,7 +579,7 @@ const docTemplate = `{
                 "logs": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/auditlog.ResponseDTO"
+                        "$ref": "#/definitions/usecase.ResponseDTO"
                     }
                 },
                 "page": {
@@ -582,7 +590,55 @@ const docTemplate = `{
                 }
             }
         },
-        "auditlog.ResponseDTO": {
+        "usecase.LoginRequestDTO": {
+            "type": "object",
+            "required": [
+                "password",
+                "phone"
+            ],
+            "properties": {
+                "password": {
+                    "type": "string",
+                    "example": "Password123"
+                },
+                "phone": {
+                    "type": "string",
+                    "example": "+996500500500"
+                }
+            }
+        },
+        "usecase.LoginResponseDTO": {
+            "type": "object",
+            "properties": {
+                "access_token": {
+                    "type": "string"
+                },
+                "message": {
+                    "type": "string"
+                },
+                "refresh_token": {
+                    "type": "string"
+                }
+            }
+        },
+        "usecase.LogoutRequestDTO": {
+            "type": "object",
+            "properties": {
+                "refresh_token": {
+                    "type": "string"
+                }
+            }
+        },
+        "usecase.RefreshTokenRequest": {
+            "type": "object",
+            "properties": {
+                "refresh_token": {
+                    "type": "string",
+                    "example": "refresh_token"
+                }
+            }
+        },
+        "usecase.ResponseDTO": {
             "type": "object",
             "properties": {
                 "action": {
@@ -617,68 +673,7 @@ const docTemplate = `{
                 }
             }
         },
-        "auth.LoginRequestDTO": {
-            "type": "object",
-            "required": [
-                "password",
-                "phone"
-            ],
-            "properties": {
-                "password": {
-                    "type": "string",
-                    "example": "Password123"
-                },
-                "phone": {
-                    "type": "string",
-                    "example": "+996500500500"
-                }
-            }
-        },
-        "auth.LoginResponseDTO": {
-            "type": "object",
-            "properties": {
-                "access_token": {
-                    "type": "string"
-                },
-                "message": {
-                    "type": "string"
-                },
-                "refresh_token": {
-                    "type": "string"
-                }
-            }
-        },
-        "auth.LogoutRequestDTO": {
-            "type": "object",
-            "properties": {
-                "refresh_token": {
-                    "type": "string"
-                }
-            }
-        },
-        "auth.RefreshTokenRequest": {
-            "type": "object",
-            "properties": {
-                "refresh_token": {
-                    "type": "string",
-                    "example": "refresh_token"
-                }
-            }
-        },
-        "user.Role": {
-            "type": "string",
-            "enum": [
-                "superuser",
-                "admin",
-                "user"
-            ],
-            "x-enum-varnames": [
-                "RoleSuperuser",
-                "RoleAdmin",
-                "RoleUser"
-            ]
-        },
-        "user.UserListResponse": {
+        "usecase.UserListResponse": {
             "type": "object",
             "properties": {
                 "limit": {
@@ -693,12 +688,12 @@ const docTemplate = `{
                 "users": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/user.UserResponseDTO"
+                        "$ref": "#/definitions/usecase.UserResponseDTO"
                     }
                 }
             }
         },
-        "user.UserRequestDTO": {
+        "usecase.UserRequestDTO": {
             "type": "object",
             "required": [
                 "first_name",
@@ -738,7 +733,7 @@ const docTemplate = `{
                 }
             }
         },
-        "user.UserResponseDTO": {
+        "usecase.UserResponseDTO": {
             "type": "object",
             "properties": {
                 "created_at": {
@@ -769,7 +764,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "role": {
-                    "$ref": "#/definitions/user.Role"
+                    "$ref": "#/definitions/domain.Role"
                 },
                 "telegram": {
                     "type": "string"
@@ -779,7 +774,7 @@ const docTemplate = `{
                 }
             }
         },
-        "user.UserSelfUpdateDTO": {
+        "usecase.UserSelfUpdateDTO": {
             "type": "object",
             "properties": {
                 "current_password": {
@@ -806,7 +801,7 @@ const docTemplate = `{
                 }
             }
         },
-        "user.UserUpdateDTO": {
+        "usecase.UserUpdateDTO": {
             "type": "object",
             "properties": {
                 "first_name": {
@@ -855,7 +850,7 @@ const docTemplate = `{
 // SwaggerInfo holds exported Swagger Info so clients can modify it
 var SwaggerInfo = &swag.Spec{
 	Version:          "1.0",
-	Host:             "localhost:8082",
+	Host:             "localhost:8080",
 	BasePath:         "",
 	Schemes:          []string{},
 	Title:            "AUTH SERVICE API",

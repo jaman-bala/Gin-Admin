@@ -1,36 +1,73 @@
 definitions:
-  analytics.UserStats:
+  domain.Role:
+    enum:
+    - superuser
+    - admin
+    - user
+    type: string
+    x-enum-varnames:
+    - RoleSuperuser
+    - RoleAdmin
+    - RoleUser
+  domain.UserStats:
     properties:
       active:
-        format: int64
         type: integer
       admins:
-        format: int64
         type: integer
       inactive:
-        format: int64
         type: integer
       newThisMonth:
-        format: int64
         type: integer
       total:
-        format: int64
         type: integer
     type: object
-  auditlog.AuditLogListResponse:
+  usecase.AuditLogListResponse:
     properties:
       limit:
         type: integer
       logs:
         items:
-          $ref: '#/definitions/auditlog.ResponseDTO'
+          $ref: '#/definitions/usecase.ResponseDTO'
         type: array
       page:
         type: integer
       total:
         type: integer
     type: object
-  auditlog.ResponseDTO:
+  usecase.LoginRequestDTO:
+    properties:
+      password:
+        example: Password123
+        type: string
+      phone:
+        example: "+996500500500"
+        type: string
+    required:
+    - password
+    - phone
+    type: object
+  usecase.LoginResponseDTO:
+    properties:
+      access_token:
+        type: string
+      message:
+        type: string
+      refresh_token:
+        type: string
+    type: object
+  usecase.LogoutRequestDTO:
+    properties:
+      refresh_token:
+        type: string
+    type: object
+  usecase.RefreshTokenRequest:
+    properties:
+      refresh_token:
+        example: refresh_token
+        type: string
+    type: object
+  usecase.ResponseDTO:
     properties:
       action:
         type: string
@@ -53,49 +90,7 @@ definitions:
       user_id:
         type: string
     type: object
-  auth.LoginRequestDTO:
-    properties:
-      password:
-        example: Password123
-        type: string
-      phone:
-        example: "+996500500500"
-        type: string
-    required:
-    - password
-    - phone
-    type: object
-  auth.LoginResponseDTO:
-    properties:
-      access_token:
-        type: string
-      message:
-        type: string
-      refresh_token:
-        type: string
-    type: object
-  auth.LogoutRequestDTO:
-    properties:
-      refresh_token:
-        type: string
-    type: object
-  auth.RefreshTokenRequest:
-    properties:
-      refresh_token:
-        example: refresh_token
-        type: string
-    type: object
-  user.Role:
-    enum:
-    - superuser
-    - admin
-    - user
-    type: string
-    x-enum-varnames:
-    - RoleSuperuser
-    - RoleAdmin
-    - RoleUser
-  user.UserListResponse:
+  usecase.UserListResponse:
     properties:
       limit:
         type: integer
@@ -105,10 +100,10 @@ definitions:
         type: integer
       users:
         items:
-          $ref: '#/definitions/user.UserResponseDTO'
+          $ref: '#/definitions/usecase.UserResponseDTO'
         type: array
     type: object
-  user.UserRequestDTO:
+  usecase.UserRequestDTO:
     properties:
       first_name:
         type: string
@@ -137,7 +132,7 @@ definitions:
     - phone
     - role
     type: object
-  user.UserResponseDTO:
+  usecase.UserResponseDTO:
     properties:
       created_at:
         type: string
@@ -158,13 +153,13 @@ definitions:
       photo:
         type: string
       role:
-        $ref: '#/definitions/user.Role'
+        $ref: '#/definitions/domain.Role'
       telegram:
         type: string
       updated_at:
         type: string
     type: object
-  user.UserSelfUpdateDTO:
+  usecase.UserSelfUpdateDTO:
     properties:
       current_password:
         type: string
@@ -182,7 +177,7 @@ definitions:
       telegram:
         type: string
     type: object
-  user.UserUpdateDTO:
+  usecase.UserUpdateDTO:
     properties:
       first_name:
         type: string
@@ -206,7 +201,7 @@ definitions:
       telegram:
         type: string
     type: object
-host: localhost:8082
+host: localhost:8080
 info:
   contact: {}
   description: API for managing users and authentication in the Auth Service application.
@@ -237,7 +232,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/auditlog.AuditLogListResponse'
+            $ref: '#/definitions/usecase.AuditLogListResponse'
       security:
       - BearerAuth: []
       summary: Get all user actions
@@ -254,14 +249,14 @@ paths:
         name: login
         required: true
         schema:
-          $ref: '#/definitions/auth.LoginRequestDTO'
+          $ref: '#/definitions/usecase.LoginRequestDTO'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/auth.LoginResponseDTO'
+            $ref: '#/definitions/usecase.LoginResponseDTO'
         "401":
           description: Unauthorized
           schema:
@@ -281,7 +276,7 @@ paths:
         in: body
         name: body
         schema:
-          $ref: '#/definitions/auth.LogoutRequestDTO'
+          $ref: '#/definitions/usecase.LogoutRequestDTO'
       responses:
         "200":
           description: OK
@@ -305,14 +300,14 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/auth.RefreshTokenRequest'
+          $ref: '#/definitions/usecase.RefreshTokenRequest'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/auth.LoginResponseDTO'
+            $ref: '#/definitions/usecase.LoginResponseDTO'
         "401":
           description: Unauthorized
           schema:
@@ -350,7 +345,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/user.UserListResponse'
+            $ref: '#/definitions/usecase.UserListResponse'
       security:
       - BearerAuth: []
       summary: Get all users with pagination
@@ -366,14 +361,14 @@ paths:
         name: user
         required: true
         schema:
-          $ref: '#/definitions/user.UserRequestDTO'
+          $ref: '#/definitions/usecase.UserRequestDTO'
       produces:
       - application/json
       responses:
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/user.UserResponseDTO'
+            $ref: '#/definitions/usecase.UserResponseDTO'
       security:
       - BearerAuth: []
       summary: Create user (admin only)
@@ -414,7 +409,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/user.UserResponseDTO'
+            $ref: '#/definitions/usecase.UserResponseDTO'
       security:
       - BearerAuth: []
       summary: Get user by ID
@@ -435,14 +430,14 @@ paths:
         name: user
         required: true
         schema:
-          $ref: '#/definitions/user.UserUpdateDTO'
+          $ref: '#/definitions/usecase.UserUpdateDTO'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/user.UserResponseDTO'
+            $ref: '#/definitions/usecase.UserResponseDTO'
       security:
       - BearerAuth: []
       summary: Update user (admin only)
@@ -457,7 +452,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/user.UserResponseDTO'
+            $ref: '#/definitions/usecase.UserResponseDTO'
       security:
       - BearerAuth: []
       summary: Get current user profile
@@ -473,14 +468,14 @@ paths:
         name: user
         required: true
         schema:
-          $ref: '#/definitions/user.UserSelfUpdateDTO'
+          $ref: '#/definitions/usecase.UserSelfUpdateDTO'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/user.UserResponseDTO'
+            $ref: '#/definitions/usecase.UserResponseDTO'
       security:
       - BearerAuth: []
       summary: Update own profile
@@ -501,7 +496,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/user.UserResponseDTO'
+            $ref: '#/definitions/usecase.UserResponseDTO'
       security:
       - BearerAuth: []
       summary: Get user by phone
@@ -516,7 +511,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/analytics.UserStats'
+            $ref: '#/definitions/domain.UserStats'
       security:
       - BearerAuth: []
       summary: Get user statistics

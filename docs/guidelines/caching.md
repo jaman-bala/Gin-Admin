@@ -1,8 +1,8 @@
 # Redis Caching Guidelines
 
 Redis in this template currently backs two things: the token blacklist
-(`internal/domain/token`) and the login rate limiter
-(`middleware/ratelimit_redis.go`). `internal/application/analytics/usecase.go`
+(`internal/modules/auth/token`) and the login rate limiter
+(`internal/modules/auth/handler/ratelimit.go`). `internal/modules/analytics/usecase/usecase.go`
 is the one place that caches actual data (dashboard user stats) — use it as
 the reference implementation when caching anything else.
 

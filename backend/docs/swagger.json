@@ -6,7 +6,7 @@
         "contact": {},
         "version": "1.0"
     },
-    "host": "localhost:8082",
+    "host": "localhost:8080",
     "paths": {
         "/api/v1/audit": {
             "get": {
@@ -49,7 +49,7 @@
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/auditlog.AuditLogListResponse"
+                            "$ref": "#/definitions/usecase.AuditLogListResponse"
                         }
                     }
                 }
@@ -75,7 +75,7 @@
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/auth.LoginRequestDTO"
+                            "$ref": "#/definitions/usecase.LoginRequestDTO"
                         }
                     }
                 ],
@@ -83,7 +83,7 @@
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/auth.LoginResponseDTO"
+                            "$ref": "#/definitions/usecase.LoginResponseDTO"
                         }
                     },
                     "401": {
@@ -119,7 +119,7 @@
                         "name": "body",
                         "in": "body",
                         "schema": {
-                            "$ref": "#/definitions/auth.LogoutRequestDTO"
+                            "$ref": "#/definitions/usecase.LogoutRequestDTO"
                         }
                     }
                 ],
@@ -156,7 +156,7 @@
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/auth.RefreshTokenRequest"
+                            "$ref": "#/definitions/usecase.RefreshTokenRequest"
                         }
                     }
                 ],
@@ -164,7 +164,7 @@
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/auth.LoginResponseDTO"
+                            "$ref": "#/definitions/usecase.LoginResponseDTO"
                         }
                     },
                     "401": {
@@ -226,7 +226,7 @@
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/user.UserListResponse"
+                            "$ref": "#/definitions/usecase.UserListResponse"
                         }
                     }
                 }
@@ -255,7 +255,7 @@
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/user.UserRequestDTO"
+                            "$ref": "#/definitions/usecase.UserRequestDTO"
                         }
                     }
                 ],
@@ -263,7 +263,7 @@
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/user.UserResponseDTO"
+                            "$ref": "#/definitions/usecase.UserResponseDTO"
                         }
                     }
                 }
@@ -288,7 +288,7 @@
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/user.UserResponseDTO"
+                            "$ref": "#/definitions/usecase.UserResponseDTO"
                         }
                     }
                 }
@@ -317,7 +317,7 @@
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/user.UserSelfUpdateDTO"
+                            "$ref": "#/definitions/usecase.UserSelfUpdateDTO"
                         }
                     }
                 ],
@@ -325,7 +325,7 @@
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/user.UserResponseDTO"
+                            "$ref": "#/definitions/usecase.UserResponseDTO"
                         }
                     }
                 }
@@ -359,7 +359,7 @@
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/user.UserResponseDTO"
+                            "$ref": "#/definitions/usecase.UserResponseDTO"
                         }
                     }
                 }
@@ -384,7 +384,7 @@
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/analytics.UserStats"
+                            "$ref": "#/definitions/domain.UserStats"
                         }
                     }
                 }
@@ -418,7 +418,7 @@
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/user.UserResponseDTO"
+                            "$ref": "#/definitions/usecase.UserResponseDTO"
                         }
                     }
                 }
@@ -486,7 +486,7 @@
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/user.UserUpdateDTO"
+                            "$ref": "#/definitions/usecase.UserUpdateDTO"
                         }
                     }
                 ],
@@ -494,7 +494,7 @@
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/user.UserResponseDTO"
+                            "$ref": "#/definitions/usecase.UserResponseDTO"
                         }
                     }
                 }
@@ -530,32 +530,40 @@
         }
     },
     "definitions": {
-        "analytics.UserStats": {
+        "domain.Role": {
+            "type": "string",
+            "enum": [
+                "superuser",
+                "admin",
+                "user"
+            ],
+            "x-enum-varnames": [
+                "RoleSuperuser",
+                "RoleAdmin",
+                "RoleUser"
+            ]
+        },
+        "domain.UserStats": {
             "type": "object",
             "properties": {
                 "active": {
-                    "type": "integer",
-                    "format": "int64"
+                    "type": "integer"
                 },
                 "admins": {
-                    "type": "integer",
-                    "format": "int64"
+                    "type": "integer"
                 },
                 "inactive": {
-                    "type": "integer",
-                    "format": "int64"
+                    "type": "integer"
                 },
                 "newThisMonth": {
-                    "type": "integer",
-                    "format": "int64"
+                    "type": "integer"
                 },
                 "total": {
-                    "type": "integer",
-                    "format": "int64"
+                    "type": "integer"
                 }
             }
         },
-        "auditlog.AuditLogListResponse": {
+        "usecase.AuditLogListResponse": {
             "type": "object",
             "properties": {
                 "limit": {
@@ -564,7 +572,7 @@
                 "logs": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/auditlog.ResponseDTO"
+                        "$ref": "#/definitions/usecase.ResponseDTO"
                     }
                 },
                 "page": {
@@ -575,7 +583,55 @@
                 }
             }
         },
-        "auditlog.ResponseDTO": {
+        "usecase.LoginRequestDTO": {
+            "type": "object",
+            "required": [
+                "password",
+                "phone"
+            ],
+            "properties": {
+                "password": {
+                    "type": "string",
+                    "example": "Password123"
+                },
+                "phone": {
+                    "type": "string",
+                    "example": "+996500500500"
+                }
+            }
+        },
+        "usecase.LoginResponseDTO": {
+            "type": "object",
+            "properties": {
+                "access_token": {
+                    "type": "string"
+                },
+                "message": {
+                    "type": "string"
+                },
+                "refresh_token": {
+                    "type": "string"
+                }
+            }
+        },
+        "usecase.LogoutRequestDTO": {
+            "type": "object",
+            "properties": {
+                "refresh_token": {
+                    "type": "string"
+                }
+            }
+        },
+        "usecase.RefreshTokenRequest": {
+            "type": "object",
+            "properties": {
+                "refresh_token": {
+                    "type": "string",
+                    "example": "refresh_token"
+                }
+            }
+        },
+        "usecase.ResponseDTO": {
             "type": "object",
             "properties": {
                 "action": {
@@ -610,68 +666,7 @@
                 }
             }
         },
-        "auth.LoginRequestDTO": {
-            "type": "object",
-            "required": [
-                "password",
-                "phone"
-            ],
-            "properties": {
-                "password": {
-                    "type": "string",
-                    "example": "Password123"
-                },
-                "phone": {
-                    "type": "string",
-                    "example": "+996500500500"
-                }
-            }
-        },
-        "auth.LoginResponseDTO": {
-            "type": "object",
-            "properties": {
-                "access_token": {
-                    "type": "string"
-                },
-                "message": {
-                    "type": "string"
-                },
-                "refresh_token": {
-                    "type": "string"
-                }
-            }
-        },
-        "auth.LogoutRequestDTO": {
-            "type": "object",
-            "properties": {
-                "refresh_token": {
-                    "type": "string"
-                }
-            }
-        },
-        "auth.RefreshTokenRequest": {
-            "type": "object",
-            "properties": {
-                "refresh_token": {
-                    "type": "string",
-                    "example": "refresh_token"
-                }
-            }
-        },
-        "user.Role": {
-            "type": "string",
-            "enum": [
-                "superuser",
-                "admin",
-                "user"
-            ],
-            "x-enum-varnames": [
-                "RoleSuperuser",
-                "RoleAdmin",
-                "RoleUser"
-            ]
-        },
-        "user.UserListResponse": {
+        "usecase.UserListResponse": {
             "type": "object",
             "properties": {
                 "limit": {
@@ -686,12 +681,12 @@
                 "users": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/user.UserResponseDTO"
+                        "$ref": "#/definitions/usecase.UserResponseDTO"
                     }
                 }
             }
         },
-        "user.UserRequestDTO": {
+        "usecase.UserRequestDTO": {
             "type": "object",
             "required": [
                 "first_name",
@@ -731,7 +726,7 @@
                 }
             }
         },
-        "user.UserResponseDTO": {
+        "usecase.UserResponseDTO": {
             "type": "object",
             "properties": {
                 "created_at": {
@@ -762,7 +757,7 @@
                     "type": "string"
                 },
                 "role": {
-                    "$ref": "#/definitions/user.Role"
+                    "$ref": "#/definitions/domain.Role"
                 },
                 "telegram": {
                     "type": "string"
@@ -772,7 +767,7 @@
                 }
             }
         },
-        "user.UserSelfUpdateDTO": {
+        "usecase.UserSelfUpdateDTO": {
             "type": "object",
             "properties": {
                 "current_password": {
@@ -799,7 +794,7 @@
                 }
             }
         },
-        "user.UserUpdateDTO": {
+        "usecase.UserUpdateDTO": {
             "type": "object",
             "properties": {
                 "first_name": {

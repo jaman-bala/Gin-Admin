@@ -4,8 +4,9 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"github.com/jaman-bala/Gin-Admin/backend/config"
-	"github.com/jaman-bala/Gin-Admin/backend/internal/infrastructure/postgres"
+	userrepository "github.com/jaman-bala/Gin-Admin/backend/internal/modules/user/repository"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/config"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/postgres"
 	"log"
 	"os"
 
@@ -54,8 +55,8 @@ func main() {
 		log.Fatalf("failed to load configuration: %v", err)
 	}
 
-	// 3. Connect to database (using InitDB without auto-migrations)
-	db, err := postgres.InitDB(cfg, false)
+	// 3. Connect to database
+	db, err := postgres.InitDB(cfg)
 	if err != nil {
 		log.Fatalf("failed to connect to database: %v", err)
 	}
@@ -70,7 +71,7 @@ func main() {
 		if err := postgres.Migrate(ctx, db, *dir); err != nil {
 			log.Fatalf("migrate up: %v", err)
 		}
-		if err := postgres.SeedSuperuser(ctx, db, cfg.Admin.Phone, cfg.Admin.Password); err != nil {
+		if err := userrepository.SeedSuperuser(ctx, db, cfg.Admin.Phone, cfg.Admin.Password); err != nil {
 			log.Fatalf("seed superuser: %v", err)
 		}
 		return

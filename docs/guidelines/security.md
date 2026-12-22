@@ -11,18 +11,18 @@ Every value that *can* be validated before it reaches business logic
 usecase or a query.
 
 - New request DTOs go through `binding:"required"` / `validate:"..."` tags
-  (`internal/pkg/validator`). If a field has a real shape constraint (phone
+  (`internal/platform/validator`). If a field has a real shape constraint (phone
   format, enum of allowed values, length bounds), encode it in the tag —
   don't rely on the handler or usecase to notice.
-- `strong_password` (`internal/pkg/validator/custom.go`) is the pattern for
+- `strong_password` (`internal/platform/validator/custom.go`) is the pattern for
   a custom rule: register it once in `InitCustomValidators`, reuse the tag
   everywhere a password is accepted.
-- `BodySizeLimit` (`internal/infrastructure/http/middleware/bodylimit.go`) is
-  applied globally in `router.go` — a new route doesn't need its own limit,
+- `BodySizeLimit` (`internal/platform/httpx/middleware/bodylimit.go`) is
+  applied globally in `internal/app/app.go` — a new route doesn't need its own limit,
   but if it accepts unusually large payloads (bulk import, file upload),
   size it explicitly rather than inheriting the global default silently.
 - Never build a SQL string by concatenating request input — every
-  `postgres/*_repository.go` query uses `sqlx` bind parameters (`$1`, `$2`,
+  `modules/*/repository/*_repository.go` query uses `sqlx` bind parameters (`$1`, `$2`,
   ...). Keep it that way for any new query.
 - Treat `deleted_at IS NULL` / role checks the same way: a query that reads
   or writes a row must filter by the invariants that make the row valid to
@@ -37,7 +37,7 @@ usecase or a query.
   writer's change. Don't add "last write wins" mutation paths to entities
   that are edited by more than one actor.
 - Rate limiting and blacklist counters go through the Lua script in
-  `internal/infrastructure/redis/cache.go` (`incrementScript`) — a bare
+  `internal/platform/redis/cache.go` (`incrementScript`) — a bare
   `INCR` followed by a separate `EXPIRE` is two round trips and a race
   window between them. Reuse the same atomic-script pattern for any new
   Redis counter.
@@ -45,8 +45,8 @@ usecase or a query.
 ## Authentication
 
 - Tokens are accepted from the `Authorization: Bearer <token>` header only
-  (`middleware/auth.go`). Don't add cookie-based auth without adding CSRF
-  protection alongside it — the comment in `auth.go` documents why cookies
+  (`modules/auth/handler/middleware.go`). Don't add cookie-based auth without adding CSRF
+  protection alongside it — the comment in `middleware.go` documents why cookies
   were skipped; that tradeoff needs to be revisited explicitly, not
   bypassed silently.
 - Authentication and authorization decisions live server-side only
@@ -59,14 +59,15 @@ usecase or a query.
   legitimate users. Apply the same fail-open principle to any new
   Redis-backed security check: an infra outage should degrade gracefully,
   not turn into a denial of service against your own users.
-- Passwords are bcrypt-hashed (`internal/pkg/hash`) and never logged or
+- Passwords are bcrypt-hashed (`internal/platform/hash`) and never logged or
   returned in a response DTO. Grep any new DTO's `json:` tags before adding
   a field to make sure nothing sensitive leaks into a response by accident.
 
 ## Authorization
 
 - Role checks belong in `RequireRoleLevelMiddleware(minLevel)` at the route
-  group level (`router.go`), not scattered inline in handlers. Adding a new
+  group level (the module's `RegisterRoutes`, via `httpx.Guards`), not
+  scattered inline in handlers. Adding a new
   role-gated route means picking the right `RoleLevel*` constant, not
   writing a new ad-hoc `if role != "admin"` check.
 - Minimize granted privileges: a new endpoint should default to the
@@ -77,10 +78,10 @@ usecase or a query.
 
 - Never echo a raw `err.Error()` from an infrastructure dependency (DB
   driver, Redis client, JWT parser) back to the client — it can leak
-  internal details. `middleware/auth.go` and `handler/errors.go` already
+  internal details. `modules/auth/handler/middleware.go` and `platform/httpx/errors.go` already
   follow this: infra errors get logged server-side (`slog.Error`) and
-  mapped to a generic client-facing message. Follow `respondError`'s
-  pattern (`handler/errors.go`) — map known domain sentinel errors
+  mapped to a generic client-facing message. Follow `httpx.RespondError`'s
+  pattern (`platform/httpx/errors.go`) — map known domain sentinel errors
   (`pkg/errors/errors.go`) to the right HTTP status, and let anything
   unrecognized fall through to a logged `500` with a generic body.
 

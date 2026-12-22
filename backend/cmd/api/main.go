@@ -11,11 +11,14 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/jaman-bala/Gin-Admin/backend/config"
-	infraHttp "github.com/jaman-bala/Gin-Admin/backend/internal/infrastructure/http"
-	"github.com/jaman-bala/Gin-Admin/backend/internal/infrastructure/postgres"
-	"github.com/jaman-bala/Gin-Admin/backend/internal/pkg/logger"
-	"github.com/jaman-bala/Gin-Admin/backend/internal/pkg/validator"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/app"
+	userrepository "github.com/jaman-bala/Gin-Admin/backend/internal/modules/user/repository"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/config"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/logger"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/postgres"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/platform/validator"
+
+	"github.com/jmoiron/sqlx"
 
 	_ "github.com/jaman-bala/Gin-Admin/backend/docs"
 )
@@ -23,7 +26,7 @@ import (
 // @title AUTH SERVICE API
 // @version 1.0
 // @description API for managing users and authentication in the Auth Service application.
-// @host localhost:8082
+// @host localhost:8080
 // @securityDefinitions.apikey BearerAuth
 // @in header
 // @name Authorization
@@ -42,10 +45,17 @@ func main() {
 	// Connect to Database. Migrations run here only when RUN_MIGRATIONS=true
 	// (single-instance/dev convenience); in multi-replica deployments run
 	// cmd/migrate as a separate deploy step instead.
-	db, err := postgres.InitDB(cfg, cfg.Server.RunMigrations)
+	db, err := postgres.InitDB(cfg)
 	if err != nil {
 		slog.Error("Error connecting to database", "error", err)
 		os.Exit(1)
+	}
+	if cfg.Server.RunMigrations {
+		if err := prepareDatabase(db, cfg); err != nil {
+			_ = db.Close()
+			slog.Error("Error preparing database (migrations or superuser seed)", "error", err)
+			os.Exit(1)
+		}
 	}
 	defer func() {
 		slog.Info("Closing database connection")
@@ -56,7 +66,7 @@ func main() {
 	validator.InitCustomValidators()
 
 	// Setup HTTP routing
-	router, stopWorkers := infraHttp.SetupRoutes(db, cfg)
+	router, stopWorkers := app.New(db, cfg)
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Server.Port,
@@ -99,4 +109,19 @@ func main() {
 	}
 
 	slog.Info("Server exiting")
+}
+
+// startupTimeout bounds the migrate + seed step at startup. Generous because a
+// replica may wait on the advisory lock while another one migrates.
+const startupTimeout = 2 * time.Minute
+
+// prepareDatabase applies pending migrations and seeds the initial superuser.
+func prepareDatabase(db *sqlx.DB, cfg *config.Config) error {
+	ctx, cancel := context.WithTimeout(context.Background(), startupTimeout)
+	defer cancel()
+
+	if err := postgres.Migrate(ctx, db, "migrations"); err != nil {
+		return err
+	}
+	return userrepository.SeedSuperuser(ctx, db, cfg.Admin.Phone, cfg.Admin.Password)
 }

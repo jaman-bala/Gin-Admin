@@ -73,28 +73,69 @@ make migrate-create name=create_something_table
 
 ## Architecture
 
+Feature modules on top of a shared platform. Each module owns its whole
+vertical slice (domain, use cases, persistence, HTTP); `internal/app` is the
+only place that knows about all of them.
+
 ```
 cmd/
-  api/main.go        entrypoint — loads config, wires deps, starts HTTP
-  migrate/main.go    goose migration runner
-config/config.go     env-based config (reads Docker secrets first)
+  api/main.go          entrypoint: config, DB, optional migrate + seed, HTTP server
+  migrate/main.go      goose runner (`up` also seeds the superuser)
 internal/
-  domain/            entities + repository interfaces (no external deps)
-  application/       business logic use-cases (depend only on domain)
-  infrastructure/
-    postgres/        sqlx repository implementations
-    redis/           token blacklist + rate limit
-    seaweedfs/       object storage (S3 API)
-    http/
-      router.go      Gin setup, middleware wiring, route registration
-      handler/       thin HTTP handlers
-      middleware/    auth, audit, roles, rate-limit, body limit, metrics, request id
-pkg/errors/          sentinel error values
-migrations/          goose SQL files
-docs/                generated Swagger/OpenAPI spec
+  app/                 composition root: Gin engine, global middleware, builds
+                       modules in dependency order, mounts their routes; /health
+  platform/            shared technical code, knows nothing about modules
+    config/            env-based config (reads Docker secrets first)
+    postgres/          connection, migrations, TxManager, Base repo helpers
+    redis/             cache client (Lua counters for rate limits)
+    seaweedfs/         object storage (S3 API)
+    httpx/             RespondError, ParsePagination, context keys, Guards
+      middleware/      request id, metrics, metrics auth, body limit
+    tx/ jwt/ hash/ phone/ validator/ logger/
+  modules/
+    user/              users: profiles, admin CRUD, role-hierarchy policy
+    auth/              login/logout/refresh, JWT (token/), auth + role guards,
+                       login rate limits
+    audit/             audit middleware, async recorder, audit log API
+    analytics/         dashboard statistics
+    file/              uploads and presigned URLs (no routes)
+  archtest/            test that enforces the dependency rules below
+pkg/errors/            sentinel error values
+migrations/            goose SQL files
+docs/                  generated Swagger/OpenAPI spec
 ```
 
-All dependency wiring happens in `router.go:buildDeps()`. Handlers never call infrastructure directly.
+### Module anatomy
+
+```
+modules/<name>/
+  domain/       entities + repository interfaces; no gin, sqlx, redis, S3
+  usecase/      business logic; depends on domain and on small consumer-side
+                interfaces it declares itself (Cache, FileService, ...)
+  repository/   sqlx implementations of the domain interfaces (embed postgres.Base)
+  handler/      thin Gin handlers and the module's middleware
+  module.go     New(deps...) builds the module; RegisterRoutes(api, httpx.Guards)
+                mounts its routes; small getters expose what other modules need
+```
+
+A module that needs nothing from a layer simply leaves it out (file has no
+handler, auth has no repository).
+
+### Dependency rules
+
+Enforced by `internal/archtest` (plain `go test`, runs in CI):
+
+1. `platform/**` never imports `modules/**` or `app`.
+2. `domain` imports no HTTP/storage library and no other layer.
+3. `usecase` imports no HTTP/storage library, no repository/handler and no
+   `platform/{postgres,redis,seaweedfs,httpx}`.
+4. `repository` imports no gin, usecase or handler.
+5. `handler` imports no repository and no storage library.
+6. Module A may import module B only as `modules/B/domain`.
+7. A module's root package is imported only by `internal/app` (and `cmd/`).
+
+Wiring happens only in module `New` functions and in `internal/app`. Handlers
+never call infrastructure directly.
 
 ## API overview
 

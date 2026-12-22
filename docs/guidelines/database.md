@@ -1,7 +1,8 @@
 # PostgreSQL: Indexes & Transactions
 
 Guidelines for writing new migrations (`backend/migrations/`, goose) and
-queries (`backend/internal/infrastructure/postgres/`) in this template.
+queries (`backend/internal/modules/*/repository/`, shared helpers in
+`backend/internal/platform/postgres/`) in this template.
 Grounded in the patterns already in the migration history — extend them the
 same way rather than inventing a new one per feature.
 
@@ -51,7 +52,7 @@ WHERE id = $1 AND version = $2
 ```
 
 If the `UPDATE` affects zero rows, the version the caller had was stale —
-map that to `ErrStaleWrite` → `409 Conflict` (see `handler/errors.go`),
+map that to `ErrStaleWrite` → `409 Conflict` (see `platform/httpx/errors.go`),
 never to a swallowed no-op. Use this pattern for any new entity that's
 edited through a read-then-write flow by more than one actor (not for
 append-only or single-owner tables, where it's unneeded overhead).
