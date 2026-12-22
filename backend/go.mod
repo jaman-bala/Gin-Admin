@@ -1,6 +1,6 @@
 module github.com/jaman-bala/Gin-Admin/backend
 
-go 1.27.0
+go 1.27.5
 
 require (
 	github.com/MarceloPetrucio/go-scalar-api-reference v0.0.0-20240521013641-ce5d2efe0e06
