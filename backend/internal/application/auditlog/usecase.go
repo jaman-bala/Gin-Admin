@@ -2,7 +2,7 @@ package auditlog
 
 import (
 	"context"
-	"gin_auth_service/internal/domain/auditlog"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/domain/auditlog"
 
 	"uuid"
 )

@@ -2,8 +2,8 @@ package middleware
 
 import (
 	"fmt"
-	"gin_auth_service/internal/application/auditlog"
-	domainAudit "gin_auth_service/internal/domain/auditlog"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/application/auditlog"
+	domainAudit "github.com/jaman-bala/Gin-Admin/backend/internal/domain/auditlog"
 	"strings"
 	"time"
 	"unicode/utf8"

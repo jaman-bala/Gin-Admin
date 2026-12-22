@@ -3,9 +3,9 @@ package token
 import (
 	"context"
 	"fmt"
-	domainToken "gin_auth_service/internal/domain/token"
-	"gin_auth_service/internal/pkg/jwt"
-	appErrors "gin_auth_service/pkg/errors"
+	domainToken "github.com/jaman-bala/Gin-Admin/backend/internal/domain/token"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/pkg/jwt"
+	appErrors "github.com/jaman-bala/Gin-Admin/backend/pkg/errors"
 	"time"
 
 	jwtlib "github.com/golang-jwt/jwt/v5"

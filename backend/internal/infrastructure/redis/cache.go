@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"gin_auth_service/config"
-	"gin_auth_service/internal/domain/token"
+	"github.com/jaman-bala/Gin-Admin/backend/config"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/domain/token"
 
 	goredis "github.com/redis/go-redis/v9"
 )

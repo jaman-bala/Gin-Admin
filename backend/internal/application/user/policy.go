@@ -1,8 +1,8 @@
 package user
 
 import (
-	domainUser "gin_auth_service/internal/domain/user"
-	"gin_auth_service/pkg/errors"
+	domainUser "github.com/jaman-bala/Gin-Admin/backend/internal/domain/user"
+	"github.com/jaman-bala/Gin-Admin/backend/pkg/errors"
 
 	"uuid"
 )

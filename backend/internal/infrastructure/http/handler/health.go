@@ -2,11 +2,11 @@ package handler
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/jmoiron/sqlx"
 )
 
 // Pinger is satisfied by any dependency that can report its own liveness.
@@ -14,14 +14,20 @@ type Pinger interface {
 	Ping(ctx context.Context) error
 }
 
+// PingerFunc adapts a plain ping function (e.g. (*sqlx.DB).PingContext) to Pinger.
+type PingerFunc func(ctx context.Context) error
+
+// Ping calls f(ctx).
+func (f PingerFunc) Ping(ctx context.Context) error { return f(ctx) }
+
 // HealthHandler checks liveness of all infrastructure dependencies.
 type HealthHandler struct {
-	db      *sqlx.DB
+	db      Pinger
 	redis   Pinger
 	storage Pinger
 }
 
-func NewHealthHandler(db *sqlx.DB, redis, storage Pinger) *HealthHandler {
+func NewHealthHandler(db, redis, storage Pinger) *HealthHandler {
 	return &HealthHandler{db: db, redis: redis, storage: storage}
 }
 
@@ -42,14 +48,18 @@ func (h *HealthHandler) Check(c *gin.Context) {
 
 	check := func(name string, ping func() error) {
 		if err := ping(); err != nil {
-			checks[name] = "error: " + err.Error()
+			// The endpoint is unauthenticated and raw driver errors leak
+			// hostnames and ports, so clients only see a generic status;
+			// the real error goes to the log.
+			slog.Warn("health check failed", "dependency", name, "error", err)
+			checks[name] = "unavailable"
 			healthy = false
 		} else {
 			checks[name] = "ok"
 		}
 	}
 
-	check("database", func() error { return h.db.PingContext(ctx) })
+	check("database", func() error { return h.db.Ping(ctx) })
 	check("redis", func() error { return h.redis.Ping(ctx) })
 	check("storage", func() error { return h.storage.Ping(ctx) })
 

@@ -2,7 +2,7 @@ package postgres
 
 import (
 	"context"
-	"gin_auth_service/internal/domain/analytics"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/domain/analytics"
 
 	"github.com/jmoiron/sqlx"
 )

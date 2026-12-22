@@ -4,7 +4,7 @@ package analytics
 import (
 	"context"
 	"encoding/json"
-	"gin_auth_service/internal/domain/analytics"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/domain/analytics"
 	"log/slog"
 	"time"
 )

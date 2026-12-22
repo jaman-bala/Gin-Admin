@@ -44,7 +44,13 @@ logs/
 tmp/
 temp/
 
-# Environment files (should be passed via build args or secrets)
-../.env
+# Environment files (configuration comes from the runtime environment)
+.env
 .env.local
 .env.*.local
+
+# Local binary built by `go build` in this directory
+main
+
+# Docs are not needed in the image (docs/ with the Swagger spec is NOT ignored)
+*.md

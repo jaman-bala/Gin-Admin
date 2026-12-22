@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	tokenUC "gin_auth_service/internal/application/token"
-	domainUser "gin_auth_service/internal/domain/user"
-	"gin_auth_service/internal/pkg/jwt"
-	appErrors "gin_auth_service/pkg/errors"
+	tokenUC "github.com/jaman-bala/Gin-Admin/backend/internal/application/token"
+	domainUser "github.com/jaman-bala/Gin-Admin/backend/internal/domain/user"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/pkg/jwt"
+	appErrors "github.com/jaman-bala/Gin-Admin/backend/pkg/errors"
 
 	"golang.org/x/crypto/bcrypt"
 	"uuid"
@@ -64,7 +64,7 @@ func (r *fakeUserRepo) Patch(context.Context, *domainUser.User) error { panic("u
 func (r *fakeUserRepo) PatchFields(context.Context, uuid.UUID, domainUser.PatchData) error {
 	panic("unused")
 }
-func (r *fakeUserRepo) Delete(context.Context, uuid.UUID) error { panic("unused") }
+func (r *fakeUserRepo) Delete(context.Context, uuid.UUID) error           { panic("unused") }
 func (r *fakeUserRepo) LockActiveSuperusers(context.Context) (int, error) { panic("unused") }
 
 // memTokenRepo is an in-memory domain/token.Repository (Redis stand-in).

@@ -1,9 +1,9 @@
-.PHONY: build run test migrate-up migrate-down migrate-status migrate-create swag gen
+.PHONY: build run test test-race lint migrate-up migrate-down migrate-status migrate-create swag gen
 
 # Build the application
 build:
-	go build -o bin/api cmd/api/main.go
-	go build -o bin/migrate cmd/migrate/main.go
+	go build -o bin/api ./cmd/api
+	go build -o bin/migrate ./cmd/migrate
 
 # Generate swagger docs
 swag:
@@ -20,6 +20,14 @@ run:
 # Run tests
 test:
 	go test -v ./...
+
+# Run tests exactly as CI does (race detector, no test cache)
+test-race:
+	go test -race -count=1 ./...
+
+# Lint (golangci-lint v2, see .golangci.yml)
+lint:
+	golangci-lint run ./...
 
 # Database migrations
 migrate-up:

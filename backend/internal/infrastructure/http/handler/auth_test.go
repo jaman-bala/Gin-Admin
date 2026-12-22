@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"gin_auth_service/internal/application/auth"
-	appValidator "gin_auth_service/internal/pkg/validator"
-	appErrors "gin_auth_service/pkg/errors"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/application/auth"
+	appValidator "github.com/jaman-bala/Gin-Admin/backend/internal/pkg/validator"
+	appErrors "github.com/jaman-bala/Gin-Admin/backend/pkg/errors"
 
 	"github.com/gin-gonic/gin"
 )

@@ -1,4 +1,4 @@
-module gin_auth_service
+module github.com/jaman-bala/Gin-Admin/backend
 
 go 1.27.0
 

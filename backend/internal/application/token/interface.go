@@ -2,7 +2,7 @@ package token
 
 import (
 	"context"
-	"gin_auth_service/internal/pkg/jwt"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/pkg/jwt"
 	"time"
 )
 

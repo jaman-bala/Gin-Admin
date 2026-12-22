@@ -2,7 +2,7 @@ package auth
 
 import (
 	"context"
-	domainUser "gin_auth_service/internal/domain/user"
+	domainUser "github.com/jaman-bala/Gin-Admin/backend/internal/domain/user"
 )
 
 // UseCase provides authentication logic.

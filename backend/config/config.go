@@ -3,6 +3,7 @@ package config
 
 import (
 	"fmt"
+	"log/slog"
 	"os"
 	"strconv"
 	"strings"
@@ -17,10 +18,12 @@ type Config struct {
 	JWT       JWTConfig
 	Redis     RedisConfig
 	SeaweedFS SeaweedFSConfig
+	Admin     AdminConfig
 }
 
 type ServerConfig struct {
 	Port            string
+	Production      bool // GIN_MODE=release
 	ReadTimeout     time.Duration
 	WriteTimeout    time.Duration
 	ShutdownTimeout time.Duration
@@ -56,6 +59,13 @@ type RedisConfig struct {
 	DB       int
 }
 
+// AdminConfig holds the optional credentials of the superuser seeded after
+// migrations. Both empty means no seeding.
+type AdminConfig struct {
+	Phone    string
+	Password string
+}
+
 // SeaweedFSConfig configures the SeaweedFS S3 gateway used for file storage.
 type SeaweedFSConfig struct {
 	Host       string // Host reachable from the backend (e.g. "seaweedfs" in Docker)
@@ -68,11 +78,17 @@ type SeaweedFSConfig struct {
 }
 
 func LoadConfig() (*Config, error) {
-	_ = godotenv.Load()
+	// The single .env lives in the repo root, while `make run` executes from
+	// backend/, so look in both places. godotenv never overrides variables
+	// that are already set: real environment > ./.env > ../.env. Two separate
+	// calls because one call with both files stops at the first missing one.
+	_ = godotenv.Load(".env")
+	_ = godotenv.Load("../.env")
 
 	config := &Config{
 		Server: ServerConfig{
 			Port:        getEnv("SERVER_PORT", "8080"),
+			Production:  os.Getenv("GIN_MODE") == "release",
 			ReadTimeout: time.Second * time.Duration(getEnvAsInt("SERVER_READ_TIMEOUT", 60)),
 			// WriteTimeout must stay above the pprof CPU-profile window
 			// (/debug/pprof/profile?seconds=30 by default).
@@ -117,6 +133,10 @@ func LoadConfig() (*Config, error) {
 			SecretKey:  readSecret("SEAWEEDFS_SECRET_KEY", ""),
 			SSL:        getEnvAsBool("SEAWEEDFS_SSL", false),
 		},
+		Admin: AdminConfig{
+			Phone:    getEnv("ADMIN_DEFAULT_PHONE", ""),
+			Password: readSecret("ADMIN_DEFAULT_PASSWORD", ""),
+		},
 	}
 
 	if err := config.validate(); err != nil {
@@ -158,6 +178,41 @@ func (c *Config) validate() error {
 	}
 	if c.Redis.Host == "" {
 		return fmt.Errorf("REDIS_HOST is required")
+	}
+	return c.checkPlaceholders()
+}
+
+// placeholderPrefix marks the example values shipped in .env.example. They
+// make local development work out of the box but are public, so a release
+// build must never run with them.
+const placeholderPrefix = "change-me"
+
+func isPlaceholder(value string) bool {
+	return len(value) >= len(placeholderPrefix) &&
+		strings.EqualFold(value[:len(placeholderPrefix)], placeholderPrefix)
+}
+
+// checkPlaceholders rejects example secrets in production and warns about
+// them otherwise. Only variable names are reported, never the values.
+func (c *Config) checkPlaceholders() error {
+	secrets := []struct {
+		name  string
+		value string
+	}{
+		{"SECRET_KEY", c.JWT.Secret},
+		{"DB_PASSWORD", c.Database.Password},
+		{"REDIS_PASSWORD", c.Redis.Password},
+		{"SEAWEEDFS_SECRET_KEY", c.SeaweedFS.SecretKey},
+		{"ADMIN_DEFAULT_PASSWORD", c.Admin.Password},
+	}
+	for _, s := range secrets {
+		if !isPlaceholder(s.value) {
+			continue
+		}
+		if c.Server.Production {
+			return fmt.Errorf("%s still has a %s* placeholder value; set a real secret for GIN_MODE=release", s.name, placeholderPrefix)
+		}
+		slog.Warn("placeholder secret in use; acceptable for local development only", "variable", s.name)
 	}
 	return nil
 }

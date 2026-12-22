@@ -1,7 +1,7 @@
 package user
 
 import (
-	"gin_auth_service/internal/domain/user"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/domain/user"
 	"time"
 
 	"uuid"

@@ -1,7 +1,7 @@
 package handler
 
 import (
-	"gin_auth_service/internal/application/analytics"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/application/analytics"
 	"net/http"
 
 	"github.com/gin-gonic/gin"

@@ -6,7 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"gin_auth_service/internal/domain/file"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/domain/file"
 	"io"
 	"time"
 

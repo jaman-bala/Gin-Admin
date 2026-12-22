@@ -3,7 +3,7 @@ package file
 import (
 	"context"
 	"fmt"
-	"gin_auth_service/internal/domain/file"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/domain/file"
 	"path/filepath"
 	"sync"
 	"sync/atomic"

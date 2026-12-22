@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"testing"
 
-	"gin_auth_service/internal/application/file"
-	"gin_auth_service/internal/application/user"
-	domainUser "gin_auth_service/internal/domain/user"
-	appErrors "gin_auth_service/pkg/errors"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/application/file"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/application/user"
+	domainUser "github.com/jaman-bala/Gin-Admin/backend/internal/domain/user"
+	appErrors "github.com/jaman-bala/Gin-Admin/backend/pkg/errors"
 
 	"github.com/gin-gonic/gin"
 	"uuid"

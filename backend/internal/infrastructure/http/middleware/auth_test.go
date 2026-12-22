@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"gin_auth_service/internal/application/auth"
-	domainUser "gin_auth_service/internal/domain/user"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/application/auth"
+	domainUser "github.com/jaman-bala/Gin-Admin/backend/internal/domain/user"
 
 	"github.com/gin-gonic/gin"
 	"uuid"

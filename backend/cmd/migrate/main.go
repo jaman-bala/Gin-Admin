@@ -4,8 +4,8 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"gin_auth_service/config"
-	"gin_auth_service/internal/infrastructure/postgres"
+	"github.com/jaman-bala/Gin-Admin/backend/config"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/infrastructure/postgres"
 	"log"
 	"os"
 
@@ -61,13 +61,26 @@ func main() {
 	}
 	defer func() { _ = db.Close() }()
 
-	// 4. Setup goose
+	ctx := context.Background()
+
+	// 4. "up" goes through postgres.Migrate (advisory lock, safe to run while
+	// app replicas with RUN_MIGRATIONS=true start) and then seeds the
+	// superuser, so this command alone prepares a fresh database.
+	if command == "up" {
+		if err := postgres.Migrate(ctx, db, *dir); err != nil {
+			log.Fatalf("migrate up: %v", err)
+		}
+		if err := postgres.SeedSuperuser(ctx, db, cfg.Admin.Phone, cfg.Admin.Password); err != nil {
+			log.Fatalf("seed superuser: %v", err)
+		}
+		return
+	}
+
+	// 5. Every other command goes straight to goose.
 	if err := goose.SetDialect("postgres"); err != nil {
 		log.Fatalf("failed to set goose dialect: %v", err)
 	}
-
-	// 5. Execute command
-	if err := goose.RunContext(context.Background(), command, db.DB, *dir, args[1:]...); err != nil {
+	if err := goose.RunContext(ctx, command, db.DB, *dir, args[1:]...); err != nil {
 		log.Fatalf("goose run: %v", err)
 	}
 }

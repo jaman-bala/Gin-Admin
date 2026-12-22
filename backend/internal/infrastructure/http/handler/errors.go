@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 
-	appErrors "gin_auth_service/pkg/errors"
+	appErrors "github.com/jaman-bala/Gin-Admin/backend/pkg/errors"
 
 	"github.com/gin-gonic/gin"
 )

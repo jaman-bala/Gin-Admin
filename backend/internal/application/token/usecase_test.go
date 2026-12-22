@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"gin_auth_service/internal/pkg/jwt"
-	appErrors "gin_auth_service/pkg/errors"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/pkg/jwt"
+	appErrors "github.com/jaman-bala/Gin-Admin/backend/pkg/errors"
 
 	jwtlib "github.com/golang-jwt/jwt/v5"
 )

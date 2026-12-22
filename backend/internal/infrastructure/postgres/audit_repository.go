@@ -2,7 +2,7 @@ package postgres
 
 import (
 	"context"
-	"gin_auth_service/internal/domain/auditlog"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/domain/auditlog"
 	"time"
 
 	"github.com/jmoiron/sqlx"
@@ -18,14 +18,14 @@ import (
 type AuditLogDB struct {
 	ID        uint       `db:"id"`
 	UserID    *uuid.UUID `db:"user_id"`
-	Action    string    `db:"action"`
-	Entity    string    `db:"entity"`
-	EntityID  uuid.UUID `db:"entity_id"`
-	ClientIP  string    `db:"client_ip"`
-	UserAgent string    `db:"user_agent"`
-	Data      string    `db:"data"`
-	Status    int       `db:"status"`
-	CreatedAt time.Time `db:"created_at"`
+	Action    string     `db:"action"`
+	Entity    string     `db:"entity"`
+	EntityID  uuid.UUID  `db:"entity_id"`
+	ClientIP  string     `db:"client_ip"`
+	UserAgent string     `db:"user_agent"`
+	Data      string     `db:"data"`
+	Status    int        `db:"status"`
+	CreatedAt time.Time  `db:"created_at"`
 }
 
 func (m *AuditLogDB) ToEntity() auditlog.AuditLog {

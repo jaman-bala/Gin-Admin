@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"time"
 
-	"gin_auth_service/internal/domain/auditlog"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/domain/auditlog"
 )
 
 // Recorder accepts audit entries without blocking the request path.

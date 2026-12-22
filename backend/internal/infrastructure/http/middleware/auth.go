@@ -1,7 +1,7 @@
 package middleware
 
 import (
-	"gin_auth_service/internal/application/auth"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/application/auth"
 	"net/http"
 	"strings"
 

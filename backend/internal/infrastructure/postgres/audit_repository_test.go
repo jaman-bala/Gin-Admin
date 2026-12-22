@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"gin_auth_service/internal/domain/auditlog"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/domain/auditlog"
 
 	"github.com/jmoiron/sqlx"
 	goose "github.com/pressly/goose/v3"

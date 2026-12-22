@@ -9,9 +9,9 @@ import (
 	"sync"
 	"testing"
 
-	domainUser "gin_auth_service/internal/domain/user"
-	"gin_auth_service/internal/infrastructure/postgres"
-	appErrors "gin_auth_service/pkg/errors"
+	domainUser "github.com/jaman-bala/Gin-Admin/backend/internal/domain/user"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/infrastructure/postgres"
+	appErrors "github.com/jaman-bala/Gin-Admin/backend/pkg/errors"
 
 	"github.com/jmoiron/sqlx"
 	_ "github.com/lib/pq"

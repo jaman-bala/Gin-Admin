@@ -3,7 +3,7 @@ package analytics
 
 import (
 	"context"
-	"gin_auth_service/internal/domain/analytics"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/domain/analytics"
 )
 
 // UseCase provides methods for retrieving aggregated statistics.

@@ -1,6 +1,10 @@
+# Dev only; production is deploy/stack.yml (Docker Swarm).
+#
+# No container_name anywhere: fixed names collide with other projects on the
+# same host. Compose prefixes names with the project name, and services still
+# reach each other by service name (backend, db, redis, seaweedfs).
 services:
   backend:
-    container_name: backend
     restart: always
     build:
       context: ./backend
@@ -15,14 +19,22 @@ services:
     networks:
       - server_network
     ports:
-      - "${SERVER_PORT}:${SERVER_PORT}"
+      - "${SERVER_PORT:-8080}:8080"
     env_file:
       - .env
-    volumes:
-      - ./backend:/app
+    # .env holds host-side values (localhost + published ports) so the same
+    # file serves `make run` on the host; inside the compose network the
+    # backend talks to the services directly on their internal ports.
+    environment:
+      SERVER_PORT: "8080"
+      DB_HOST: db
+      DB_PORT: "5432"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      SEAWEEDFS_HOST: seaweedfs
+      SEAWEEDFS_PORT: "8333"
 
   frontend:
-    container_name: frontend
     restart: always
     build:
       context: ./frontend
@@ -35,7 +47,6 @@ services:
       - "8085:80"
 
   db:
-    container_name: db
     image: postgres:17-alpine
     environment:
       POSTGRES_USER: ${DB_USER}
@@ -55,10 +66,8 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
-    command: ["postgres", "-c", "shared_preload_libraries=uuid-ossp"]
 
   redis:
-    container_name: redis
     restart: always
     image: redis:alpine
     # Redis holds the token blacklist and the login rate-limit counters, so
@@ -86,7 +95,6 @@ services:
       start_period: 5s
 
   seaweedfs:
-    container_name: seaweedfs
     image: chrislusf/seaweedfs:4.52
     # Generates the S3 credentials config from SEAWEEDFS_ACCESS_KEY/SECRET_KEY,
     # then starts master + volume + filer + S3 gateway in one process.

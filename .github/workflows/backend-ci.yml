@@ -98,6 +98,21 @@ jobs:
           REDIS_TEST_ADDR: localhost:6379
         run: go test -race -count=1 ./...
 
+  docker:
+    name: Docker image builds
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The weekly schedule only needs the vulnerability job.
+    if: github.event_name != 'schedule'
+    steps:
+      - uses: actions/checkout@v4
+
+      # Catches Dockerfile / .dockerignore drift (e.g. a file the build needs
+      # being excluded from the context) that `go build` on the runner misses.
+      - name: docker build
+        working-directory: .
+        run: docker build -t gin-admin-backend:ci backend
+
   vulncheck:
     name: Vulnerability scan
     runs-on: ubuntu-latest

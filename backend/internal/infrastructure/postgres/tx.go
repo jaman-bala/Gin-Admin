@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"gin_auth_service/internal/domain/tx"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/domain/tx"
 
 	"github.com/jmoiron/sqlx"
 )

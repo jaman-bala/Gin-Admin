@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"gin_auth_service/config"
+	"github.com/jaman-bala/Gin-Admin/backend/config"
 )
 
 // Integration tests against a real Redis. Run with e.g.:

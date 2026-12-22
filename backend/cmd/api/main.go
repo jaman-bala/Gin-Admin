@@ -11,13 +11,13 @@ import (
 	"syscall"
 	"time"
 
-	"gin_auth_service/config"
-	infraHttp "gin_auth_service/internal/infrastructure/http"
-	"gin_auth_service/internal/infrastructure/postgres"
-	"gin_auth_service/internal/pkg/logger"
-	"gin_auth_service/internal/pkg/validator"
+	"github.com/jaman-bala/Gin-Admin/backend/config"
+	infraHttp "github.com/jaman-bala/Gin-Admin/backend/internal/infrastructure/http"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/infrastructure/postgres"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/pkg/logger"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/pkg/validator"
 
-	_ "gin_auth_service/docs"
+	_ "github.com/jaman-bala/Gin-Admin/backend/docs"
 )
 
 // @title AUTH SERVICE API

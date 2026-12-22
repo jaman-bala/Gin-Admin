@@ -3,19 +3,19 @@ package http
 import (
 	"context"
 
-	"gin_auth_service/config"
-	"gin_auth_service/internal/application/analytics"
-	"gin_auth_service/internal/application/auditlog"
-	"gin_auth_service/internal/application/auth"
-	"gin_auth_service/internal/application/file"
-	"gin_auth_service/internal/application/token"
-	"gin_auth_service/internal/application/user"
-	"gin_auth_service/internal/infrastructure/http/handler"
-	"gin_auth_service/internal/infrastructure/http/middleware"
-	"gin_auth_service/internal/infrastructure/postgres"
-	"gin_auth_service/internal/infrastructure/redis"
-	"gin_auth_service/internal/infrastructure/seaweedfs"
-	"gin_auth_service/internal/pkg/jwt"
+	"github.com/jaman-bala/Gin-Admin/backend/config"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/application/analytics"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/application/auditlog"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/application/auth"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/application/file"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/application/token"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/application/user"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/infrastructure/http/handler"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/infrastructure/http/middleware"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/infrastructure/postgres"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/infrastructure/redis"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/infrastructure/seaweedfs"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/pkg/jwt"
 	netpprof "net/http/pprof"
 	"strings"
 	"time"
@@ -85,7 +85,7 @@ func buildDeps(db *sqlx.DB, cfg *config.Config) *routeDeps {
 	authSvc := auth.NewUseCase(redisCache, userRepo, tokenSvc, fileSvc, cfg.JWT.Expiry, cfg.JWT.RefreshExpiry)
 
 	return &routeDeps{
-		healthHdl:    handler.NewHealthHandler(db, redisCache, storage),
+		healthHdl:    handler.NewHealthHandler(handler.PingerFunc(db.PingContext), redisCache, storage),
 		authHdl:      handler.NewAuthHandler(authSvc),
 		userHdl:      handler.NewUserHandler(userSvc),
 		auditHdl:     handler.NewAuditHandler(auditSvc),

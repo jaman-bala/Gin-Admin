@@ -2,7 +2,7 @@ package user
 
 import (
 	"context"
-	"gin_auth_service/internal/application/file"
+	"github.com/jaman-bala/Gin-Admin/backend/internal/application/file"
 
 	"uuid"
 )

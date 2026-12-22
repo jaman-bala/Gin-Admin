@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	domainUser "gin_auth_service/internal/domain/user"
-	appErrors "gin_auth_service/pkg/errors"
+	domainUser "github.com/jaman-bala/Gin-Admin/backend/internal/domain/user"
+	appErrors "github.com/jaman-bala/Gin-Admin/backend/pkg/errors"
 
 	"uuid"
 )
